@@ -442,7 +442,7 @@ Resolution responses contain state, minimal target (entity_type/id/code), resolv
 No duplicate history table, field merge, canonical deletion, automatic candidate selection, source ingestion, Map or frontend. ND2 backend completion awaits external verification; ND3 has not started.
 
 
-### IM1 import foundation (pending external verification)
+### IM1 import foundation (finalized)
 
 CSV/XLSX imports use the existing Core `staging` capability and canonical
 PropertyFile/Customer creation-role policies. No new capability or administrative
@@ -501,5 +501,19 @@ cell values or internal exceptions. No raw file content is logged.
 IM1 adds ImportBatch/ImportRow and `imports.0001_initial` only; canonical schema
 and validation remain unchanged. No frontend, remote URL, crawler, voice, Google
 Sheets, source synchronization, automatic duplicate decision, merge, overwrite,
-notification workflow or bulk canonical conversion is included. IM1 completion
-requires external verification; IM2 is not started.
+notification workflow or bulk canonical conversion is included. IM1 is finalized; IM2 enhancements are documented separately below.
+
+
+### IM2: import usability (pending external verification)
+
+Imports now offer versioned Persian header suggestions and downloadable header-only
+CSV templates for PropertyFile and Customer. Suggestions never set the effective
+mapping: users still select columns, explicitly confirm mapping, inspect paginated
+rows and confirm the current revision. Conflicts and ambiguous headers require a
+manual choice. Fill at least one data row before uploading a template.
+
+`GET /api/v1/imports/template/?entity_type=property_file|customer` downloads UTF-8
+BOM CSV. `GET /api/v1/imports/field-guide/?entity_type=property_file|customer`
+explains allowed fields, canonical enum values, required/conditional fields,
+precision and explicit geography UUIDs. No XLSX template is provided; existing
+bounded CSV/XLSX uploads remain available. No frontend or IM3 is included.

@@ -1,14 +1,13 @@
 """Explicit column-ID mapping; finite canonical-compatible vocabulary, no assignments."""
-import re
 from uuid import UUID
-from decimal import Decimal, InvalidOperation
+from decimal import InvalidOperation
 from rest_framework import serializers
 from rest_framework.exceptions import ValidationError
 from django.utils.translation import gettext_lazy as _
 from apps.properties.serializers import PropertyFileWriteSerializer
 from apps.customers.serializers import CustomerWriteSerializer
 from apps.locations.models import City, Region
-from apps.staging.normalization.text import DIGITS
+from .values import ValueIssue, numeric_value, boolean_value, phone_value, PHONES
 from .parsing import issue
 from . import limits as L
 
@@ -26,9 +25,12 @@ def validate_mapping(batch, mapping):
     if not isinstance(mapping, dict) or not mapping or len(mapping) > len(batch.headers):
         raise ValidationError({"mapping": _("نگاشت صریح ستون‌ها لازم است.")})
     columns = {item["id"] for item in batch.headers}
-    if (any(key not in columns or not isinstance(value, str) or value not in FIELDS[batch.entity_type] for key, value in mapping.items())
-            or len(set(mapping.values())) != len(mapping)):
-        raise ValidationError({"mapping": _("ستون یا مقصد نگاشت نامعتبر یا تکراری است.")})
+    if any(key not in columns for key in mapping):
+        raise ValidationError({"mapping": issue("mapping", "unknown_source_column")})
+    if any(not isinstance(value, str) or value not in FIELDS[batch.entity_type] for value in mapping.values()):
+        raise ValidationError({"mapping": issue("mapping", "unknown_or_protected_destination")})
+    if len(set(mapping.values())) != len(mapping):
+        raise ValidationError({"mapping": issue("mapping", "duplicate_destination")})
     return dict(mapping)
 
 
@@ -37,21 +39,11 @@ def parse_value(value, field, name):
     if not value:
         return None, False  # Missing, not false/zero/null.
     if isinstance(field, serializers.BooleanField):
-        choices = {"true": True, "false": False, "1": True, "0": False, "بله": True, "خیر": False}
-        key = value.translate(DIGITS).casefold()
-        if key not in choices:
-            raise ValueError()
-        return choices[key], True
+        return boolean_value(value), True
     if isinstance(field, (serializers.DecimalField, serializers.IntegerField)):
-        text = value.translate(DIGITS)
-        if len(text) > 80 or not re.fullmatch(r"[+-]?\d+(?:\.\d+)?", text):
-            raise ValueError()
-        number = Decimal(text)
-        if isinstance(field, serializers.IntegerField):
-            if number != number.to_integral_value():
-                raise ValueError()
-            return int(number), True
-        return format(number, "f"), True
+        return numeric_value(value, field, name), True
+    if name in PHONES:
+        return phone_value(value, field), True
     if name in ("city", "region"):
         return str(UUID(value)), True
     if name == "preferred_regions":
@@ -90,6 +82,8 @@ def preview_row(row, batch, mapping, geo):
             value, present = parse_value(row.source_data.get(column, ""), fields[destination], destination)
             if present:
                 data[destination] = value
+        except ValueIssue as error:
+            errors.append(issue(destination, error.code))
         except (ValueError, InvalidOperation, OverflowError):
             errors.append(issue(destination, "invalid_value"))
     cities, regions = geo
@@ -108,7 +102,10 @@ def preview_row(row, batch, mapping, geo):
     for field in sorted(serializer.errors):
         if field == "assigned_to":
             continue
-        canonical.append(issue(field, "canonical_input_invalid"))
+        details = serializer.errors[field]
+        codes = {getattr(detail, "code", "") for detail in details} if isinstance(details, list) else set()
+        code = "required" if "required" in codes else "numeric_out_of_range" if codes & {"min_value", "max_value", "max_digits", "max_decimal_places", "max_whole_digits"} else "canonical_input_invalid"
+        canonical.append(issue(field, code))
     if batch.entity_type == "property_file":
         required = {"sale": ["total_price"], "rent": ["deposit_amount", "monthly_rent"]}.get(data.get("transaction_type"), [])
     else:

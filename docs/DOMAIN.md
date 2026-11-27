@@ -1577,7 +1577,7 @@ Resolution responses contain state, minimal target (entity_type/id/code), resolv
 No duplicate history table, field merge, canonical deletion, automatic candidate selection, source ingestion, Map or frontend. ND2 backend completion awaits external verification; ND3 has not started.
 
 
-### IM1 import foundation (pending external verification)
+### IM1 import foundation (finalized)
 
 CSV/XLSX imports use the existing Core `staging` capability and canonical
 PropertyFile/Customer creation-role policies. No new capability or administrative
@@ -1636,5 +1636,32 @@ cell values or internal exceptions. No raw file content is logged.
 IM1 adds ImportBatch/ImportRow and `imports.0001_initial` only; canonical schema
 and validation remain unchanged. No frontend, remote URL, crawler, voice, Google
 Sheets, source synchronization, automatic duplicate decision, merge, overwrite,
-notification workflow or bulk canonical conversion is included. IM1 completion
-requires external verification; IM2 is not started.
+notification workflow or bulk canonical conversion is included. IM1 is finalized; IM2 enhancements are documented separately below.
+
+
+### IM2 value interpretation
+
+Import normalization changes mapped candidate data only, never persisted source
+values. Persian/Arabic digits become ASCII in typed values. Decimal dot or Arabic
+U+066B is supported; comma, Arabic U+066C, or single Unicode whitespace separators
+are accepted only as consistent groups of three digits after a 1-3 digit nonzero
+leading group. Decimal comma, mixed separators, scientific notation, NaN/Infinity,
+unsafe precision and unit-bearing values are rejected with issues. Financial fields
+retain the canonical toman unit: rial/toman labels and thousand/million/billion
+suffixes never trigger multiplication. Area is numeric square meters only.
+
+Decimal output is exact text without float conversion or rounding. Blank, zero,
+false and invalid stay distinct. Boolean spellings: true/false, yes/no (case
+insensitive), 1/0, and Persian affirmative/negative forms documented by the parser.
+Phones are text: normalize Persian/Arabic digits and whitespace, preserve leading
+zeros and an explicitly supplied leading +; no country-code inference. Punctuation,
+scientific notation and non-digit phone contents require correction.
+
+Existing row number and separate parsing/import/canonical-input issues remain.
+Stable codes include invalid_number, ambiguous_monetary_unit, invalid_boolean,
+invalid_phone, numeric_out_of_range, required, invalid_local_reference,
+unknown_source_column, unknown_or_protected_destination and duplicate_destination.
+Malformed geography retains invalid_value with UUID correction guidance. Formula,
+date, empty and ragged-row skip codes remain. Issues explain correction in Persian
+without repeating source values. Parseable incomplete rows still stage as draft
+with issues; canonical DS2 validation remains authoritative.

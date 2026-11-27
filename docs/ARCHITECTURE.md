@@ -700,7 +700,7 @@ Resolution responses contain state, minimal target (entity_type/id/code), resolv
 No duplicate history table, field merge, canonical deletion, automatic candidate selection, source ingestion, Map or frontend. ND2 backend completion awaits external verification; ND3 has not started.
 
 
-### IM1 import foundation (pending external verification)
+### IM1 import foundation (finalized)
 
 CSV/XLSX imports use the existing Core `staging` capability and canonical
 PropertyFile/Customer creation-role policies. No new capability or administrative
@@ -759,5 +759,23 @@ cell values or internal exceptions. No raw file content is logged.
 IM1 adds ImportBatch/ImportRow and `imports.0001_initial` only; canonical schema
 and validation remain unchanged. No frontend, remote URL, crawler, voice, Google
 Sheets, source synchronization, automatic duplicate decision, merge, overwrite,
-notification workflow or bulk canonical conversion is included. IM1 completion
-requires external verification; IM2 is not started.
+notification workflow or bulk canonical conversion is included. IM1 is finalized; IM2 enhancements are documented separately below.
+
+
+### IM2 implementation boundary
+
+`imports.suggestions` owns alias version 1. NFC, Yeh/Kaf normalization, ZWNJ,
+whitespace and simple separators are deterministic and tenant-independent. Each
+alias resolves only to the current import allowlist. Batch detail adds
+header_suggestions {version, suggestions}; entries expose column_id, proposed_field,
+confidence (exact_alias/normalized_alias/ambiguous/none), reason and conflicting_columns.
+Confidence compares the stored sanitized header, not original upload bytes. Multiple
+columns proposing one destination become ambiguous with null proposed_field; generic
+price/region/contact labels without entity-specific meaning never choose a winner.
+Suggestions never examine cell values or persist mapping decisions.
+
+`imports.values` provides conservative typed parsing; `imports.templates` produces
+bounded in-memory CSV and serializer-derived field guidance without DB queries.
+Template responses use static attachment filenames, text/csv UTF-8, nosniff and
+private/no-store. Guide metadata is additive and not canonical-validation approval.
+No model, migration, dependency, staging conversion or duplicate workflow changes.

@@ -1,3 +1,4 @@
+from django.http import HttpResponse
 from django.core.exceptions import ValidationError as ModelValidationError
 from django.utils.translation import gettext_lazy as _
 from rest_framework import mixins, viewsets
@@ -7,10 +8,11 @@ from rest_framework.parsers import MultiPartParser, JSONParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
-from .policies import visible_batches, get_batch
-from .serializers import UploadInput, MappingInput, CommitInput, BatchSummary, BatchDetail, RowPreview
+from .policies import visible_batches, get_batch, import_actor
+from .serializers import UploadInput, MappingInput, CommitInput, BatchSummary, BatchDetail, RowPreview, TemplateInput
 from .services import initialize_batch, confirm_mapping, commit_batch
 from .limits import PAGE_SIZE
+from .templates import template_bytes, field_guide
 
 
 class ImportPagination(PageNumberPagination):
@@ -23,6 +25,32 @@ class ImportViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.G
     pagination_class = ImportPagination
     filter_backends = []
     http_method_names = ["get", "post", "head", "options"]
+
+    def _template_entity(self, request):
+        import_actor(request.user)
+        if set(request.query_params) - {"entity_type"} or any(len(values) != 1 for _, values in request.query_params.lists()):
+            raise ValidationError({"detail": _("فقط یک نوع رکورد مجاز ارسال کنید.")})
+        serializer = TemplateInput(data=request.query_params)
+        serializer.is_valid(raise_exception=True)
+        entity = serializer.validated_data["entity_type"]
+        import_actor(request.user, entity)
+        return entity
+
+    @action(detail=False, methods=["get"], url_path="template")
+    def template(self, request):
+        entity = self._template_entity(request)
+        response = HttpResponse(template_bytes(entity), content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = f'attachment; filename="homban-{entity}-template.csv"'
+        response["X-Content-Type-Options"] = "nosniff"
+        response["Cache-Control"] = "private, no-store"
+        return response
+
+    @action(detail=False, methods=["get"], url_path="field-guide")
+    def field_guide(self, request):
+        entity = self._template_entity(request)
+        response = Response(field_guide(entity))
+        response["Cache-Control"] = "private, no-store"
+        return response
 
     def get_queryset(self):
         return visible_batches(self.request.user).defer("headers", "mapping")
