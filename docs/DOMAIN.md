@@ -1558,3 +1558,20 @@ Queries use finite raw phone forms (at most 57), or selective Region/area/bedroo
 Results contain entity_type, normalization_version, candidate_count (returned count), candidates (id/code/confidence/evidence/boolean comparisons), limits and truncated. Ordering is high then medium, strongest evidence, then stable ID. A truncation flag does not claim all stronger matches were found beyond the prefilter cap. Sensitive values are omitted even when a reviewer could otherwise see them.
 
 No models/migrations or duplicate persistence. No canonical/staging writes, merges, deletions, auto-updates, or conversion hooks: DS2 conversion remains unblocked and always creates a new canonical target. No staged-to-staged analysis, AI, source integration, frontend or duplicate-resolution workflow. ND1 completion awaits external verification; ND2 remains separate.
+
+
+### Normalize/Duplicate ND2: explicit reviewer decisions (external verification pending)
+
+ND2 adds duplicate_resolution=unresolved/create_new/use_existing to StagedRecord. Unresolved has no target or audit metadata; create_new has reviewer/time and no target; use_existing has exactly one entity-correct target and reviewer/time. Protected resolved_property_file/resolved_customer and duplicate_resolved_by FKs retain current decision audit. DB consistency checks and model/service tenant validation apply. Migration staging.0003_duplicate_resolution is schema-only; historical DS2 converted rows retain their outcome with unresolved default rather than inventing reviewer intent.
+
+POST /api/v1/staging/<uuid>/duplicate-resolution/create-new/ records intent only. POST .../duplicate-resolution/use-existing/ accepts only target_id. DELETE .../duplicate-resolution/ explicitly clears the decision. All use DS2 staging review scope, active actor/Workspace and staging eligibility. Decisions may change only in draft/ready. Repeating the same decision/target by the same actor preserves the timestamp; a different actor or changed decision records latest intent. Terminal rejected/converted state cannot reset audit. Normal PATCH still accepts only normalized_data/validation_issues and retains the existing decision.
+
+Readiness and resolution are separate: neither automatically sets the other. ND2 supersedes unconditional DS2 conversion: unresolved ready rows are blocked; create_new uses the unchanged canonical validation/create path; use_existing revalidates and locks the visible same-Workspace canonical target and finalizes converted_* linkage WITHOUT canonical creation, updates, merge, enrichment or matching hooks. No new-record canonical validation is required for linking an existing target. Staging readiness checks still apply.
+
+Workspace -> current User -> staging row -> selected canonical target serialization prevents resolution/clear racing past a successful conversion. Final outcome, audit and status commit atomically; rollback retains the previous decision. Existing DS2 exactly-once creation remains. PROTECT prevents selected target/resolver deletion while referenced.
+
+Resolution requires BOTH staging review scope and independent canonical target visibility/tenant integrity. Foreign, hidden, wrong-entity or unavailable targets return 404. No owner/staff/superuser/customer_type bypass or Range review hierarchy. Target need not appear in the bounded ND1 candidate results, and confidence never auto-resolves.
+
+Resolution responses contain state, minimal target (entity_type/id/code), resolved_at and minimal resolved_by only; no phones, notes or raw payload. Target summaries are omitted when current canonical visibility is lost. Detail and duplicate preview include current decision metadata. Validation preview reports duplicate_resolution.state and ready_for_conversion without writes; use_existing previews linkage rather than new-record fields. Canonical validity alone does not mean an unresolved/draft record can convert.
+
+No duplicate history table, field merge, canonical deletion, automatic candidate selection, source ingestion, Map or frontend. ND2 backend completion awaits external verification; ND3 has not started.

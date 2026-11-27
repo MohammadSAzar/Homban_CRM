@@ -3,11 +3,12 @@ from django.core.exceptions import ValidationError as ModelValidationError
 from django.db import transaction, IntegrityError
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
-from rest_framework.exceptions import ValidationError, PermissionDenied
+from rest_framework.exceptions import ValidationError, PermissionDenied, NotFound
 from .models import StagedRecord
 from .services import _record, _context, validate_staging_readiness
 from .policies import review_actor, review_record
 from .converters import ADAPTERS
+from .resolution import visible_target
 
 
 def issues_from_error(error):
@@ -50,7 +51,20 @@ def validate_for_conversion(*, record_id, actor):
     row = review_record(current, record_id)
     if row.status not in (StagedRecord.Status.DRAFT, StagedRecord.Status.READY):
         raise ValidationError({"status": _("رکورد نهایی قابل اعتبارسنجی نیست.")})
-    return _preview(row, current)[0]
+    if row.duplicate_resolution == "use_existing":
+        try:
+            visible_target(actor=current, entity_type=row.entity_type,
+                           target_id=row.resolved_property_file_id or row.resolved_customer_id)
+            issues = []
+        except NotFound as error:
+            issues = issues_from_error(error)
+        result = {"valid": not issues and not row.validation_issues, "entity_type": row.entity_type,
+                  "issues": issues, "staging_issues": row.validation_issues}
+    else:
+        result = _preview(row, current)[0]
+    result["duplicate_resolution"] = {"state": row.duplicate_resolution,
+        "ready_for_conversion": row.status == "ready" and row.duplicate_resolution != "unresolved" and result["valid"]}
+    return result
 
 
 @transaction.atomic
@@ -66,17 +80,28 @@ def convert_staged_record(*, record_id, actor):
         raise ValidationError({"issues": issues_from_error(error)}) from error
     if row.status != StagedRecord.Status.READY:
         raise ValidationError({"status": _("فقط پیش‌نویس آماده قابل تبدیل است.")})
+    if row.duplicate_resolution == "unresolved":
+        raise ValidationError({"duplicate_resolution": _("پیش از تبدیل، تصمیم درباره تکرار را مشخص کنید.")})
+    existing_target = None
+    if row.duplicate_resolution == "use_existing":
+        existing_target = visible_target(actor=current, entity_type=row.entity_type,
+            target_id=row.resolved_property_file_id or row.resolved_customer_id, lock=True)
     try:
         validate_staging_readiness(row)
     except ModelValidationError as error:
         raise ValidationError({"issues": issues_from_error(error)}) from error
-    result, data = _preview(row, current)
-    if not result["valid"]:
-        raise ValidationError(result)
+    data = None
+    if row.duplicate_resolution == "create_new":
+        result, data = _preview(row, current)
+        if not result["valid"]:
+            raise ValidationError(result)
     try:
         # Savepoint ensures database/child errors can be safely translated after rollback.
         with transaction.atomic():
-            target = ADAPTERS[row.entity_type].create(current, data)
+            if row.duplicate_resolution == "use_existing":
+                target = existing_target
+            else:
+                target = ADAPTERS[row.entity_type].create(current, data)
             if row.entity_type == StagedRecord.EntityType.PROPERTY_FILE:
                 row.converted_property_file = target
             else:

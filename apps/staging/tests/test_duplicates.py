@@ -150,7 +150,7 @@ def test_api_contract_auth_and_no_secrets(world):
     assert client().get(url(row, "duplicates")).status_code == 401
     response = client(world.actor).get(url(row, "duplicates"))
     assert response.status_code == 200
-    assert set(response.data) == {"entity_type", "normalization_version", "candidate_count", "candidates", "truncated", "candidate_limit", "result_limit"}
+    assert set(response.data) == {"entity_type", "normalization_version", "candidate_count", "candidates", "truncated", "candidate_limit", "result_limit", "resolution"}
     assert "secret" not in json.dumps(response.data) and "09121234567" not in json.dumps(response.data)
     assert client(world.actor).post(url(row, "duplicates"), {}, format="json").status_code == 405
 

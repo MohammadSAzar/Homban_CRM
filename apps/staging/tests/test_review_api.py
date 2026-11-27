@@ -38,6 +38,7 @@ def test_personal_review_system_rows_and_safe_list(world):
     assert api.patch(url(system), {"normalized_data": w.customer_data}, format="json").status_code == 200
     assert api.post(url(system, "ready"), {}, format="json").status_code == 200
     assert api.post(url(system, "validate"), {}, format="json").data["valid"] is True
+    assert api.post(url(system, "duplicate-resolution/create-new"), {}, format="json").status_code == 200
     result = api.post(url(system, "convert"), {}, format="json")
     assert result.status_code == 200, result.data
     assert result.data["target"]["type"] == "customer"

@@ -2,6 +2,7 @@
 from django.utils.translation import gettext_lazy as _
 from rest_framework.exceptions import ValidationError
 from ..policies import review_actor, review_record
+from ..resolution import resolution_data
 from ..normalization.text import NORMALIZATION_VERSION
 from .snapshots import build_comparison_snapshot
 from . import property_file, customer
@@ -30,4 +31,5 @@ def find_duplicate_candidates(*, record_id, actor):
     return {"entity_type": record.entity_type, "normalization_version": NORMALIZATION_VERSION,
             "candidate_count": min(len(matches), RESULT_LIMIT), "candidates": matches[:RESULT_LIMIT],
             "truncated": len(rows) > CANDIDATE_LIMIT or len(matches) > RESULT_LIMIT,
-            "candidate_limit": CANDIDATE_LIMIT, "result_limit": RESULT_LIMIT}
+            "candidate_limit": CANDIDATE_LIMIT, "result_limit": RESULT_LIMIT,
+            "resolution": resolution_data(record, current)}

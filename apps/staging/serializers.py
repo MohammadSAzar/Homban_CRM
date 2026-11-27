@@ -9,6 +9,10 @@ class ReviewInput(StrictInputSerializer):
     validation_issues = serializers.JSONField(required=False, label=_("موارد نیازمند بررسی"))
 
 
+class UseExistingResolutionInput(StrictInputSerializer):
+    target_id = serializers.UUIDField(label=_("رکورد موجود"))
+
+
 class EmptyInput(StrictInputSerializer):
     pass
 
@@ -37,5 +41,12 @@ class StagingListSerializer(serializers.ModelSerializer):
 
 
 class StagingDetailSerializer(StagingListSerializer):
+    duplicate_resolution = serializers.SerializerMethodField()
+
+    def get_duplicate_resolution(self, row):
+        from .resolution import resolution_data
+        request = self.context.get("request")
+        return resolution_data(row, request.user if request else None)
+
     class Meta(StagingListSerializer.Meta):
-        fields = StagingListSerializer.Meta.fields + ("raw_payload", "normalized_data", "validation_issues")
+        fields = StagingListSerializer.Meta.fields + ("raw_payload", "normalized_data", "validation_issues", "duplicate_resolution")

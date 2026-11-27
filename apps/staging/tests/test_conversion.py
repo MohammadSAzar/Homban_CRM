@@ -33,12 +33,16 @@ def world():
     return SimpleNamespace(**locals())
 
 
-def staged(w, entity="property_file", ready=True, data=None):
+def staged(w, entity="property_file", ready=True, data=None, decide=True):
     row = create_staged_record(actor=w.actor, entity_type=entity, source_type="voice",
         raw_payload={"contact": "private"}, normalized_data=deepcopy(data if data is not None else
         w.file_data if entity == "property_file" else w.customer_data))
     if ready:
         row = mark_staged_record_ready(actor=w.actor, record_id=row.pk)
+    if decide:
+        # Existing DS2 creation scenarios now explicitly choose the create-new path.
+        from apps.staging.resolution import resolve_duplicate_as_create_new
+        row = resolve_duplicate_as_create_new(record_id=row.pk, actor=w.actor)
     return row
 
 
@@ -50,7 +54,8 @@ def test_preview_no_writes_then_conversion_and_terminal(world, entity):
     counts = (PropertyFile.objects.count(), Customer.objects.count(), RecommendationWork.objects.count())
     with CaptureQueriesContext(connection) as queries:
         result = validate_for_conversion(record_id=row.pk, actor=w.actor)
-    assert result == {"valid": True, "entity_type": entity, "issues": [], "staging_issues": []}
+    assert result == {"valid": True, "entity_type": entity, "issues": [], "staging_issues": [],
+                      "duplicate_resolution": {"state": "create_new", "ready_for_conversion": True}}
     assert not any(q["sql"].lstrip().upper().startswith(("INSERT", "UPDATE", "DELETE")) for q in queries)
     assert counts == (PropertyFile.objects.count(), Customer.objects.count(), RecommendationWork.objects.count())
     row.refresh_from_db()
