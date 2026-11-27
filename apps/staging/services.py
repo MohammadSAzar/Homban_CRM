@@ -100,3 +100,27 @@ def reject_staged_record(*, record_id, actor=None, workspace_id=None):
     row.status = StagedRecord.Status.REJECTED
     row.save()
     return row
+
+
+@transaction.atomic
+def create_staged_records(*, actor, records):
+    """Bounded actor-originated creation with one current-context check.
+
+    Only fresh draft/unresolved rows are constructed. Known Workspace/User FKs
+    are checked once under lock; scalar/model validation and DB constraints remain.
+    Staging has no creation event hooks; canonical conversion remains separate.
+    """
+    if actor is None:
+        raise PermissionDenied(_("کاربر فعال لازم است."))
+    workspace, current = _context(workspace_id=None, actor=actor)
+    if not isinstance(records, list) or not 1 <= len(records) <= 1000:
+        raise ValidationError(_("تعداد پیش‌نویس‌ها معتبر نیست."))
+    rows = []
+    allowed = {"entity_type", "source_type", "raw_payload", "normalized_data", "validation_issues"}
+    for data in records:
+        if not isinstance(data, dict) or set(data) != allowed:
+            raise ValidationError(_("ساختار پیش‌نویس معتبر نیست."))
+        row = StagedRecord(workspace=workspace, created_by=current, **deepcopy(data))
+        row.full_clean(exclude=["workspace", "created_by"], validate_unique=False, validate_constraints=False)
+        rows.append(row)
+    return StagedRecord.objects.bulk_create(rows, batch_size=100)

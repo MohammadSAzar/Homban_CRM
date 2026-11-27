@@ -698,3 +698,66 @@ Resolution requires BOTH staging review scope and independent canonical target v
 Resolution responses contain state, minimal target (entity_type/id/code), resolved_at and minimal resolved_by only; no phones, notes or raw payload. Target summaries are omitted when current canonical visibility is lost. Detail and duplicate preview include current decision metadata. Validation preview reports duplicate_resolution.state and ready_for_conversion without writes; use_existing previews linkage rather than new-record fields. Canonical validity alone does not mean an unresolved/draft record can convert.
 
 No duplicate history table, field merge, canonical deletion, automatic candidate selection, source ingestion, Map or frontend. ND2 backend completion awaits external verification; ND3 has not started.
+
+
+### IM1 import foundation (pending external verification)
+
+CSV/XLSX imports use the existing Core `staging` capability and canonical
+PropertyFile/Customer creation-role policies. No new capability or administrative
+bypass is introduced. Active actors and Workspaces are revalidated; NULL mode is
+denied. Personal access is Workspace-scoped; Team access is creator-only or
+canonical Workspace Authority. No Range hierarchy grants review access.
+
+The API is `/api/v1/imports/` (multipart POST, safe GET list), `/<uuid>/` (metadata),
+`/<uuid>/rows/` (50-row pages), `/<uuid>/mapping/` and `/<uuid>/commit/` (POST).
+Upload does not create Staging records. Explicit column-ID mapping, confirmation,
+and the current preview revision are required before commit. Duplicate destination
+fields and protected/unknown fields are rejected. Geography uses explicit active
+Workspace City/Region UUIDs, never inferred names. Assignment, tenant, status,
+provenance and canonical/duplicate linkage cannot be mapped. Canonical assignment
+remains a later DS2 review responsibility.
+
+ImportBatch progresses uploaded -> previewed -> committed. Mapping may be revised
+before commit, advancing its revision; committed batches are immutable. ImportRow
+retains source row number, sanitized source evidence, mapped data, separate import
+and canonical-input issues, disposition, and a unique StagedRecord link. Formula,
+ambiguous spreadsheet date, ragged and empty rows are explicitly skipped. Other
+parseable rows, including incomplete canonical inputs, become draft StagedRecords
+with structured issues. An all-skipped batch cannot commit. Preview checks are
+bounded preparation, not full canonical validation or certification of readiness.
+
+Commit locks Workspace, actor, batch and rows, and atomically creates import-source
+draft/unresolved StagedRecords through the bounded staging creation service. Replay
+of the same confirmed revision returns the committed batch; overlapping confirms
+serialize without duplicate StagedRecords. Failure rolls back rows, counters and
+staging writes. The server-side confirmer is the staging creator; batch creator and
+preview/commit actors remain recorded. Immutable staging raw evidence includes batch
+ID, row number, selected sheet, columns and sanitized source values. There is no
+canonical linkage on ImportRow. DS2 review, ND1 advisory analysis, ND2 explicit
+duplicate decision and explicit conversion remain required and unchanged.
+
+CSV accepts comma-delimited UTF-8/BOM. XLSX uses a bounded passive OOXML reader
+built from Python ZIP/XML primitives, with no new dependency or formula evaluation.
+Only ordinary worksheet/string/style/theme metadata parts are accepted; macros,
+external relationships, embeddings, DTD/entities, unknown package parts and malformed
+archives are rejected. Formula cached values are ignored. Multi-sheet workbooks
+require explicit selection (reupload with the returned sheet name); a single sheet
+is selected automatically. Numeric XML text avoids float conversion; Persian/Arabic
+digits are normalized only for typed parsing, preserving zero/false versus empty.
+Dates are not mapped or guessed. Rich/unsupported workbook features are deferred.
+
+Limits: 5 MiB upload, 10 sheets, 1000 data rows, 80 columns, 5000 characters/cell,
+2 million extracted characters (including shared-string budget), 1000 issues,
+200 ZIP entries, 20 MiB expanded content, compression ratio 200, 100000 XML nodes,
+32 XML levels, and 2000 geographic references. Oversized inputs must be split.
+Parsing is outside database transactions; original uploads are not retained. Batch
+lists omit headers, row values and contact details; authorized row previews may
+contain mapped contacts. Sanitized evidence is persisted for review/provenance;
+automatic retention cleanup is deferred. Errors contain safe codes/messages, not
+cell values or internal exceptions. No raw file content is logged.
+
+IM1 adds ImportBatch/ImportRow and `imports.0001_initial` only; canonical schema
+and validation remain unchanged. No frontend, remote URL, crawler, voice, Google
+Sheets, source synchronization, automatic duplicate decision, merge, overwrite,
+notification workflow or bulk canonical conversion is included. IM1 completion
+requires external verification; IM2 is not started.
