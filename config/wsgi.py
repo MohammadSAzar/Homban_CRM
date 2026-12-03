@@ -1,10 +1,5 @@
-import os
-
 from django.core.wsgi import get_wsgi_application
 
-os.environ.setdefault(
-    "DJANGO_SETTINGS_MODULE",
-    "config.settings.production",
-)
+# config.__init__ selects the default before this module or Celery loads.
 
 application = get_wsgi_application()
