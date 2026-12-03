@@ -1615,3 +1615,17 @@ order cannot be reconstructed, so legacy reactivation semantics remain until the
 explicit REJECTED/DONE decision. No historical ordering is inferred or backfilled.
 Completed work markers remain retained under the existing retention contract.
 Apply the schema migration before deploying code/workers; verification is pending.
+
+### Validated repair mode changes and Matching (BA2-D-FIX-02)
+
+A successful reviewed topology repair that changes persisted product mode records
+one additional ordinary, non-material Workspace reconciliation event inside the
+repair transaction, after final D2a/C1 validation. Unchanged mode adds no such event;
+other legitimate repair events remain intact. Publication occurs only after commit.
+Current capability scopes apply immediately; stored Matching projections converge
+asynchronously through existing bounded generation. Mode change alone does not reset
+manual REJECTED/DONE decisions; the manual-decision event ordering still applies.
+Broker failure leaves durable pending work for existing recovery tooling.
+This guarantee excludes direct raw SQL/ORM maintenance and is not a commercial
+upgrade/downgrade workflow. Historical Workspaces may need separately approved
+operational reconciliation. No schema change is required. External verification pending.

@@ -6,6 +6,7 @@ from django.core.exceptions import ValidationError
 from django.db import connection, transaction
 from django.utils import timezone
 
+from apps.matching.generation import reconcile_workspace
 from apps.accounts.models import User
 from apps.ranges.models import Range
 from .authority import resolve_workspace_authority
@@ -117,6 +118,7 @@ def apply_repair_plan(plan):
         workspace = Workspace.objects.select_for_update().filter(pk=plan.workspace_id).first()
         if workspace is None:
             raise TopologyMutationError("workspace_missing")
+        original_mode = workspace.workspace_mode
         _preflight(plan)
         # Rare operational repair: lock every local User and Range in PK order.
         user_ids = tuple(User.objects.filter(workspace=workspace).values_list("pk", flat=True))
@@ -147,6 +149,9 @@ def apply_repair_plan(plan):
             )
             if not consistent:
                 raise TopologyMutationError("repair_final_authority_invalid")
+            if original_mode != final.mode:
+                # Record inside the durable repair; only publication waits for commit.
+                reconcile_workspace(workspace.pk)
             # Deliberate revision even for a logical no-op. QuerySet.update avoids
             # auto_now overriding this strictly increasing timestamp.
             completed = timezone.now()
