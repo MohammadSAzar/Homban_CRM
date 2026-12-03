@@ -17,6 +17,20 @@ class EmptyInput(StrictInputSerializer):
     pass
 
 
+class StagingTargetListSerializer(serializers.ListSerializer):
+    def to_representation(self, data):
+        from .resolution import visible_converted_targets
+        rows = list(data.all() if hasattr(data, "all") else data)
+        request = self.context.get("request")
+        self.child._visible_converted_targets = visible_converted_targets(
+            rows, getattr(request, "user", None),
+        )
+        try:
+            return super().to_representation(rows)
+        finally:
+            del self.child._visible_converted_targets
+
+
 class StagingListSerializer(serializers.ModelSerializer):
     created_by = serializers.SerializerMethodField()
     issue_count = serializers.SerializerMethodField()
@@ -32,11 +46,21 @@ class StagingListSerializer(serializers.ModelSerializer):
         return len(row.validation_issues)
 
     def get_target(self, row):
+        from .resolution import visible_converted_targets
         target_id = row.converted_property_file_id or row.converted_customer_id
-        return {"type": row.entity_type, "id": str(target_id)} if target_id else None
+        if target_id is None:
+            return None
+        visible = getattr(self, "_visible_converted_targets", None)
+        if visible is None:
+            request = self.context.get("request")
+            visible = visible_converted_targets([row], getattr(request, "user", None))
+        if (row.workspace_id, row.entity_type, target_id) not in visible:
+            return None
+        return {"type": row.entity_type, "id": str(target_id)}
 
     class Meta:
         model = StagedRecord
+        list_serializer_class = StagingTargetListSerializer
         fields = ("id", "entity_type", "source_type", "status", "created_by", "created_at", "updated_at", "issue_count", "converted_at", "target")
 
 

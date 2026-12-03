@@ -6,23 +6,34 @@ from django.utils.translation import gettext_lazy as _
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from apps.properties.policies import visible_files
 from apps.customers.policies import visible_customers
+from apps.customers.models import CustomerRegionPreference
 from .models import StagedRecord
 from .services import _context, _record
 from .policies import review_actor
 
 
-def visible_target(*, actor, entity_type, target_id, lock=False):
-    """Unavailable, wrong-entity, foreign and hidden targets are indistinguishable."""
+def visible_target_queryset(*, actor, entity_type):
+    """Shared canonical scope for individual targets and bounded identity projections."""
     try:
         if entity_type == "property_file":
             rows = visible_files(actor).filter(region__workspace_id=actor.workspace_id)
         elif entity_type == "customer":
             rows = visible_customers(actor)
+            invalid_preferences = CustomerRegionPreference.objects.exclude(
+                region__workspace_id=actor.workspace_id,
+                region__city__workspace_id=actor.workspace_id,
+            )
+            rows = rows.exclude(pk__in=invalid_preferences.values("customer_id"))
         else:
             raise NotFound(_("رکورد یافت نشد."))
     except PermissionDenied:
         raise NotFound(_("رکورد یافت نشد.")) from None
-    rows = rows.filter(pk=target_id, workspace_id=actor.workspace_id, assigned_to__workspace_id=actor.workspace_id)
+    return rows.filter(workspace_id=actor.workspace_id, assigned_to__workspace_id=actor.workspace_id)
+
+
+def visible_target(*, actor, entity_type, target_id, lock=False):
+    """Unavailable, wrong-entity, foreign and hidden targets are indistinguishable."""
+    rows = visible_target_queryset(actor=actor, entity_type=entity_type).filter(pk=target_id)
     if lock:
         # Lock only canonical target rows, not visibility joins or user scope rows.
         ids = rows.values("pk")
@@ -35,6 +46,31 @@ def visible_target(*, actor, entity_type, target_id, lock=False):
     ).exists():
         raise NotFound(_("رکورد یافت نشد."))
     return target
+
+
+def visible_converted_targets(rows, actor):
+    """Resolve only this response's target IDs; never cache across requests."""
+    if actor is None:
+        return set()
+    try:
+        current = review_actor(actor)
+    except PermissionDenied:
+        return set()
+    visible = set()
+    for entity_type, field in (("property_file", "converted_property_file_id"),
+                               ("customer", "converted_customer_id")):
+        ids = {getattr(row, field) for row in rows
+               if row.workspace_id == current.workspace_id and row.entity_type == entity_type
+               and getattr(row, field) is not None}
+        if not ids:
+            continue
+        try:
+            targets = visible_target_queryset(actor=current, entity_type=entity_type)
+            visible.update((current.workspace_id, entity_type, pk)
+                           for pk in targets.filter(pk__in=ids).values_list("pk", flat=True))
+        except (PermissionDenied, NotFound):
+            continue
+    return visible
 
 
 def resolution_data(row, actor):
