@@ -146,9 +146,13 @@ def _refresh_batch(work, identities):
                     ("workspace", None), ("workspace", work.workspace_id)]
             if customer.all_regions:
                 keys.append(("region", file.region_id))
-            material = max((material_events.get(key, 0) for key in keys), default=0) > row.last_generation_event
+            latest_material = max((material_events.get(key, 0) for key in keys), default=0)
+            material = latest_material > max(row.last_generation_event, row.manual_decision_event or 0)
+            # Stale is_source_valid must not bypass a later explicit decision.
+            # Normal source restoration records a material event too.
+            reactivate = row.manual_decision_event is None or latest_material > row.manual_decision_event
             _apply_evaluation(row, result, source_valid=source_valid,
-                              change=ChangeContext(material_inputs_changed=material), persist=False)
+                              change=ChangeContext(material_inputs_changed=material), persist=False, reactivate=reactivate)
         row.last_generation_event = work.pk
         row.updated_at = timezone.now()
         (updates if identity in stored else inserts).append(row)

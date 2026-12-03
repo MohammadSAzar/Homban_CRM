@@ -59,6 +59,9 @@ class MatchRecommendation(models.Model):
     last_evaluated_at = models.DateTimeField(verbose_name=_("آخرین ارزیابی"))
     last_generation_event = models.PositiveBigIntegerField(default=0, editable=False, verbose_name=_("آخرین رویداد پردازش‌شده"))
 
+    # NULL means no ordering was recorded (including historical decisions). Zero is known.
+    manual_decision_event = models.PositiveBigIntegerField(null=True, blank=True, default=None, editable=False, verbose_name=_("مرز رویداد تصمیم دستی"))
+
     objects = RecommendationQuerySet.as_manager()
 
     class Meta:

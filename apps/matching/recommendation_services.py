@@ -4,7 +4,7 @@ from decimal import Decimal, ROUND_DOWN, localcontext
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Prefetch
+from django.db.models import Prefetch, Q
 from apps.locations.models import Region
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
@@ -17,7 +17,7 @@ from apps.properties.models import PropertyFile
 from apps.customers.models import Customer
 from .capability_policy import pair_entitled
 from .engine import evaluate_match
-from .models import MatchRecommendation
+from .models import MatchRecommendation, RecommendationWork
 from .recommendation_models import _LIFECYCLE_WRITE
 from .services import own_profile
 from .generation_events import suppress_events
@@ -110,7 +110,18 @@ def refresh_recommendation(*, viewer, property_file, customer, change=ChangeCont
         if not result.recommended:
             return None
         row = MatchRecommendation(viewer=viewer, property_file=file, customer=customer)
-    return _apply_evaluation(row, result, source_valid=source_valid, change=change)
+    # Internal single-pair callers also need durable evidence after a recorded decision.
+    # A caller-supplied ChangeContext alone cannot override that decision.
+    reactivate = row.manual_decision_event is None
+    if not reactivate:
+        relevant = (Q(kind="file", target_id=file.pk) | Q(kind="customer", target_id=customer.pk)
+                    | Q(kind="profile", target_id=viewer.pk) | Q(kind="workspace"))
+        if customer.all_regions:
+            relevant |= Q(kind="region", target_id=file.region_id)
+        reactivate = RecommendationWork.objects.filter(
+            relevant, workspace_id=viewer.workspace_id, material=True,
+            pk__gt=row.manual_decision_event).exists()
+    return _apply_evaluation(row, result, source_valid=source_valid, change=change, reactivate=reactivate)
 
 
 @transaction.atomic
@@ -129,6 +140,11 @@ def change_manual_status(*, actor, recommendation_id, status):
     if status == row.Status.DONE and (file.assigned_to_id != viewer.pk or customer.assigned_to_id != viewer.pk):
         raise ValidationError(_("انجام‌شده فقط برای فایل و مشتری متعلق به خود مشاور مجاز است."))
     row.user_status = status
+    if status in (row.Status.REJECTED, row.Status.DONE):
+        # Workspace lock orders this decision after all earlier committed source writes.
+        # Do not advance last_generation_event: those jobs still owe an evaluation.
+        row.manual_decision_event = (RecommendationWork.objects.filter(workspace_id=viewer.workspace_id)
+                                     .order_by("-pk").values_list("pk", flat=True).first() or 0)
     if status == row.Status.SEEN:
         _record_view(row)
     row.save(_token=_LIFECYCLE_WRITE)

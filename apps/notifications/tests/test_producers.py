@@ -60,16 +60,34 @@ def test_seen_improvement_and_read_independent(world):
 @pytest.mark.parametrize('status',['rejected','done'])
 def test_legitimate_reactivation_once_and_plain_refresh_no_reset(world,status):
     row=refresh_recommendation(viewer=world.own,property_file=world.own_file,customer=world.own_customer)
-    change_manual_status(actor=world.own,recommendation_id=row.pk,status=status)
+    notes=Notification.objects.filter(recipient=world.own,source_id=row.pk)
+    assert notes.count()==1 and notes.get().event_key.endswith(':created')
+    row=change_manual_status(actor=world.own,recommendation_id=row.pk,status=status)
+    boundary=row.manual_decision_event
     row=refresh_recommendation(viewer=world.own,property_file=world.own_file,customer=world.own_customer)
     assert row.user_status==status and Notification.objects.count()==1
+    # A synthetic flag alone cannot supersede the recorded manual decision.
     row=refresh_recommendation(viewer=world.own,property_file=world.own_file,customer=world.own_customer,
         change=ChangeContext(material_inputs_changed=True))
-    assert row.user_status=='new' and Notification.objects.count()==2
-    recommendation_notification(row,'reactivated')
-    refresh_recommendation(viewer=world.own,property_file=world.own_file,customer=world.own_customer,
-        change=ChangeContext(material_inputs_changed=True))
-    assert Notification.objects.count()==2
+    assert row.user_status==status and notes.count()==1
+    # A real post-decision source save creates durable material work. Increasing
+    # the purchase budget preserves this pair's eligibility without changing ownership.
+    world.own_customer.budget += 1
+    world.own_customer.save()
+    work=RecommendationWork.objects.filter(workspace=world.ws,kind='customer',
+        target_id=world.own_customer.pk).latest('pk')
+    assert work.material and work.pk > boundary
+    drain(work)
+    row.refresh_from_db()
+    assert row.user_status=='new' and row.is_currently_recommended and notes.count()==2
+    assert notes.filter(event_key=f'match-recommendation:{row.pk}:reactivated:{work.pk}').count()==1
+    total=Notification.objects.count()  # Discovery can also notify other legitimate pairs.
+    assert not process_work(work.pk,0)
+    drain(work)
+    recommendation_notification(row,'reactivated',watermark=work.pk)
+    refresh_recommendation(viewer=world.own,property_file=world.own_file,customer=world.own_customer)
+    assert notes.count()==2 and Notification.objects.count()==total
+
 
 
 def test_below_threshold_and_expired_not_notifications(world):

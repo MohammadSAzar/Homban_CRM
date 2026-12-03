@@ -1595,3 +1595,23 @@ atomic idempotent commit remain. No migrations/dependencies added. XLSX template
 unit conversion, geography inference, source integrations, frontend and IM3 remain
 deferred. External verification should include all imports and staging tests,
 including the existing real MySQL overlapping-confirm test.
+
+### Matching manual-decision precedence (BA2-D-FIX-01)
+
+Explicit REJECTED/DONE decisions record `manual_decision_event`, the latest
+Workspace RecommendationWork ID observed under the Workspace lock (zero if none).
+This is separate from `last_generation_event`: pending work still evaluates current
+sources and advances its normal cursor. Only relevant material events after the
+manual boundary can reactivate a recorded decision, subject to current eligibility.
+Pre-decision events cannot undo a later decision, including when ordinary recovery
+overtakes delayed material work. Retries and worker execution time do not change
+this serialized business ordering. Ordinary refresh alone does not reactivate.
+Source restoration uses the same ordering; a stale invalid-source projection cannot
+bypass the boundary. Opening/SEEN preserves viewing behavior without recording a
+REJECTED/DONE boundary. DONE still requires ownership of both sources.
+
+The additive nullable field leaves historical rows at NULL: their unrecorded decision
+order cannot be reconstructed, so legacy reactivation semantics remain until the next
+explicit REJECTED/DONE decision. No historical ordering is inferred or backfilled.
+Completed work markers remain retained under the existing retention contract.
+Apply the schema migration before deploying code/workers; verification is pending.
