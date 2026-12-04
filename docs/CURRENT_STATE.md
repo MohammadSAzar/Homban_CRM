@@ -1629,3 +1629,14 @@ Broker failure leaves durable pending work for existing recovery tooling.
 This guarantee excludes direct raw SQL/ORM maintenance and is not a commercial
 upgrade/downgrade workflow. Historical Workspaces may need separately approved
 operational reconciliation. No schema change is required. External verification pending.
+
+### R02 grant-revocation concurrency proof (pending verification)
+
+Focused independent-connection MySQL overlap tests have been authored for grant
+revocation versus delegated Range metadata and location configuration, in both
+Workspace-lock orders, plus duplicate grant operations, rollback, stale actors,
+scope loss and foreign targets. Tests require READ COMMITTED and bounded event
+synchronization; unexpected database failures are not authorization denials.
+Owner execution is pending: R02 is not closed. The intended guarantee depends on
+cooperating Workspace-first service writers; direct raw SQL/ORM maintenance is
+outside it. No production authorization or schema change was made.
