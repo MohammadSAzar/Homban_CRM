@@ -46,6 +46,7 @@ INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'apps.accounts.middleware.AuthenticationNoStoreMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -146,7 +147,7 @@ CUSTOMER_ALLOW_WORKSPACE_HEADER = False
 #DRF
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
-        "apps.accounts.authentication.CustomerJWTAuthentication",
+        "apps.accounts.authentication.CustomerAuthentication",
     ],
     "DEFAULT_FILTER_BACKENDS": [
         "django_filters.rest_framework.DjangoFilterBackend",
@@ -164,6 +165,26 @@ SIMPLE_JWT = {
     "UPDATE_LAST_LOGIN": False,
     "USER_AUTHENTICATION_RULE": "apps.accounts.authentication.customer_can_authenticate",
 }
+
+# Browser customer sessions: secure defaults; only development permits HTTP.
+SESSION_ENGINE = "django.contrib.sessions.backends.db"
+SESSION_COOKIE_NAME = "__Host-homban_session"
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SECURE = True
+SESSION_COOKIE_SAMESITE = "Lax"
+SESSION_COOKIE_DOMAIN = None
+SESSION_COOKIE_PATH = "/"
+SESSION_SAVE_EVERY_REQUEST = False
+SESSION_EXPIRE_AT_BROWSER_CLOSE = False
+CSRF_COOKIE_NAME = "__Host-homban_csrf"
+CSRF_COOKIE_SECURE = True
+CSRF_COOKIE_HTTPONLY = True  # SPA obtains the masked token from bootstrap/login.
+CSRF_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_DOMAIN = None
+CSRF_COOKIE_PATH = "/"
+CSRF_USE_SESSIONS = False
+CUSTOMER_SESSION_IDLE_SECONDS = 7 * 24 * 60 * 60
+CUSTOMER_SESSION_ABSOLUTE_SECONDS = 30 * 24 * 60 * 60
 
 # Durable Matching work remains in MySQL until each bounded task succeeds.
 CELERY_BROKER_URL = os.environ.get("CELERY_BROKER_URL", "redis://127.0.0.1:6379/0")

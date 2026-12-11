@@ -6,6 +6,16 @@ from django.core.exceptions import ValidationError
 class WorkspaceIdentityBackend(ModelBackend):
     """Customer credentials require a workspace; internal staff use their UUID."""
 
+    def get_user(self, user_id):
+        # Django/admin session loading is internal-only. Customer browser APIs
+        # use their separately validated Workspace-bound session authenticator.
+        user = super().get_user(user_id)
+        return user if user and user.workspace_id is None and user.is_staff else None
+
+    async def aget_user(self, user_id):
+        user = await super().aget_user(user_id)
+        return user if user and user.workspace_id is None and user.is_staff else None
+
     def authenticate(self, request, username=None, password=None, workspace=None, **kwargs):
         user_model = get_user_model()
         if password is None:

@@ -13,6 +13,15 @@ from .models import User
 from .workspace_context import resolve_customer_workspace
 
 
+def authenticate_customer(request, username, password):
+    workspace = resolve_customer_workspace(request)
+    user = authenticate(request=request, workspace=workspace,
+                        username=username, password=password)
+    if user is None:
+        raise AuthenticationFailed(_("نام کاربری یا رمز عبور نادرست است یا حساب دسترسی فعال ندارد."))
+    return user
+
+
 class CustomerLoginSerializer(TokenObtainPairSerializer):
     # Customer-facing names remain usernames even though Django uses UUID internally.
     username_field = "username"
@@ -23,13 +32,7 @@ class CustomerLoginSerializer(TokenObtainPairSerializer):
 
     def validate(self, attrs):
         request = self.context["request"]
-        workspace = resolve_customer_workspace(request)
-        user = authenticate(
-            request=request, workspace=workspace,
-            username=attrs["username"], password=attrs["password"],
-        )
-        if user is None:
-            raise AuthenticationFailed(self.error_messages["no_active_account"])
+        user = authenticate_customer(request, attrs["username"], attrs["password"])
         refresh = self.get_token(user)
         return {"refresh": str(refresh), "access": str(refresh.access_token)}
 

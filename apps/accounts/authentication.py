@@ -32,3 +32,13 @@ def get_customer_for_token(token):
 class CustomerJWTAuthentication(JWTAuthentication):
     def get_user(self, validated_token):
         return get_customer_for_token(validated_token)
+
+
+class CustomerAuthentication(CustomerJWTAuthentication):
+    """Explicit Authorization never falls through to a browser cookie."""
+
+    def authenticate(self, request):
+        if self.get_header(request) is not None:
+            return super().authenticate(request)
+        from .browser_sessions import authenticate_browser
+        return authenticate_browser(request)
