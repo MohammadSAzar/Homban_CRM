@@ -1,0 +1,15 @@
+export const destinations = [
+  { path: '/home', label: 'خانه' },
+  { path: '/files', label: 'فایل‌ها' },
+  { path: '/customers', label: 'مشتریان' },
+  { path: '/map', label: 'نقشه' },
+  { path: '/chat', label: 'گفت‌وگو' },
+] as const;
+export const quickActions = [
+  { path: '/add/file', label: 'افزودن فایل' },
+  { path: '/add/customer', label: 'افزودن مشتری' },
+  { path: '/add/task', label: 'افزودن کار' },
+] as const;
+export function initialDestination(isDesktop: boolean) {
+  return isDesktop ? '/files' : '/home';
+}
