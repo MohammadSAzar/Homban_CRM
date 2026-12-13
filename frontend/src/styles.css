@@ -8,3 +8,29 @@ header { min-height:5rem; display:flex; align-items:center; justify-content:spac
 @media (min-width:40rem) { .actions { grid-template-columns:repeat(3,minmax(0,1fr)); } }
 /* Keep this breakpoint aligned with initialDestination's caller. */
 @media (min-width:64rem) { .sidebar { display:flex; flex-direction:column; gap:1rem; position:fixed; inset-inline-start:0; inset-block:0; width:var(--sidebar); padding:1.5rem; background:var(--surface); border-inline-end:1px solid var(--border); overflow:auto; } .desktop-nav { display:grid; gap:.5rem; } .desktop-nav a { justify-content:flex-start; padding:.6rem 1rem; } .sidebar small { margin-block-start:auto; } .workspace { margin-inline-start:var(--sidebar); } .mobile-nav { display:none; } main { padding:2rem; } }
+
+/* Browser authentication; no feature-specific layouts. */
+button, input { font:inherit; }
+button { cursor:pointer; }
+button:disabled, input:disabled { cursor:wait; opacity:.65; }
+.primary-button, .secondary-button { min-height:44px; padding:.6rem 1rem; border-radius:.6rem; font-weight:bold; }
+.primary-button { background:var(--primary); color:white; border:1px solid var(--primary); }
+.secondary-button { background:var(--surface); color:var(--primary); border:1px solid var(--border); }
+.auth-page { min-height:100dvh; display:grid; place-items:center; padding:1.25rem; max-width:none; }
+.auth-card { width:100%; max-width:28rem; padding:clamp(1.25rem,5vw,2.5rem); background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); box-shadow:0 12px 40px #173f380a; }
+.auth-eyebrow { font-size:.85rem; margin-block-start:0; }
+.auth-card h1 { font-size:1.5rem; }
+.auth-card form { display:grid; gap:.7rem; margin-block-start:1.5rem; }
+.auth-card label { font-weight:bold; }
+.auth-card input { width:100%; min-width:0; min-height:48px; border:1px solid var(--border); border-radius:.5rem; background:var(--surface); padding:.6rem .8rem; color:var(--text); }
+.password-field { display:flex; align-items:center; gap:.3rem; }
+.password-field input { flex:1; }
+.text-button { flex-shrink:0; background:none; color:var(--primary); border:0; min-height:44px; padding:.5rem; font-size:.85rem; }
+.auth-message { color:var(--text); background:var(--tint); padding:.8rem; border-inline-start:3px solid var(--primary); margin-block:.3rem; overflow-wrap:anywhere; }
+.auth-help { font-size:.8rem; margin-block-end:0; }
+.auth-buttons { display:grid; gap:.75rem; }
+.workspace header { flex-wrap:wrap; }
+.session-identity { display:flex; flex-direction:column; min-width:0; overflow-wrap:anywhere; order:3; flex-basis:100%; font-size:.85rem; }
+.session-identity span { color:var(--muted); }
+.logout-button { margin-inline-start:auto; font-size:.8rem; }
+@media (min-width:64rem) { .session-identity { order:0; flex:1; } }

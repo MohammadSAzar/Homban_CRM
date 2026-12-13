@@ -2,6 +2,8 @@ import { StrictMode, useEffect, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { destinations, initialDestination, quickActions } from './navigation';
+import { AuthProvider, useAuth } from './auth/AuthProvider';
+import { AuthBoundary } from './auth/AuthBoundary';
 import './styles.css';
 
 function Navigation({ label, className }: { label: string; className: string }) {
@@ -20,6 +22,7 @@ function Home() {
     <p className="notice">این نسخه فقط نمای اولیه همبان است؛ عملیات کاری هنوز فعال نیست.</p></section>;
 }
 function App() {
+  const { user, store } = useAuth();
   const location = useLocation();
   const main = useRef<HTMLElement>(null);
   const menu = useRef<HTMLDetailsElement>(null);
@@ -33,6 +36,10 @@ function App() {
       <Navigation label="ناوبری اصلی دسکتاپ" className="desktop-nav"/>
       <small>فضای اختصاصی مدیران در مراحل بعد طراحی می‌شود.</small></aside>
     <div className="workspace"><header><Link className="brand" to="/">همبان</Link>
+      <div className="session-identity"><strong>{[user?.first_name, user?.last_name].filter(Boolean).join(' ') || user?.username}</strong>
+        <span>{user?.workspace_name} · {user?.role_display}</span>
+        {user?.workspace_mode === null && <small>نوع مجموعه هنوز مشخص نشده است.</small>}</div>
+      <button type="button" className="secondary-button logout-button" onClick={() => void store.logout()}>خروج از حساب</button>
       <details ref={menu} className="quick-add" onKeyDown={event => {
         if (event.key === 'Escape') { event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus(); }
       }}><summary>＋ افزودن</summary><div className="quick-menu"><p>مسیرهای آینده ثبت اطلاعات</p>{quickActions.map(action =>
@@ -45,4 +52,4 @@ function App() {
         <Route path="*" element={<section className="panel"><h1>صفحه پیدا نشد</h1><Link to="/">بازگشت به همبان</Link></section>}/>
       </Routes></main></div><Navigation label="ناوبری اصلی موبایل" className="mobile-nav"/></>;
 }
-createRoot(document.getElementById('root')!).render(<StrictMode><BrowserRouter><App/></BrowserRouter></StrictMode>);
+createRoot(document.getElementById('root')!).render(<StrictMode><BrowserRouter><AuthProvider><AuthBoundary><App/></AuthBoundary></AuthProvider></BrowserRouter></StrictMode>);
