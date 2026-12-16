@@ -1,0 +1,188 @@
+// @vitest-environment jsdom
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AuthProvider } from '../auth/AuthProvider';
+import { AuthBoundary } from '../auth/AuthBoundary';
+import { ApiError } from '../auth/api';
+import { AuthStore } from '../auth/store';
+import { deferred, fakeApi, testUser } from '../auth/testHelpers';
+import { FilesPage } from './FilesPage';
+import { response, wireFile, wirePage } from './testHelpers';
+
+let host: HTMLDivElement;
+let root: Root;
+let fetcher: ReturnType<typeof vi.fn>;
+beforeEach(() => {
+  (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  vi.stubGlobal('BroadcastChannel', undefined);
+  fetcher = vi.fn().mockResolvedValue(response(wirePage()));
+  vi.stubGlobal('fetch', fetcher);
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+});
+afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
+async function render(store = new AuthStore(fakeApi())) {
+  await act(async () => root.render(<MemoryRouter initialEntries={['/files']}><AuthProvider store={store}>
+    <AuthBoundary><FilesPage/></AuthBoundary></AuthProvider></MemoryRouter>));
+  return store;
+}
+async function click(label: string) {
+  const button = [...host.querySelectorAll('button')].find(item => item.textContent === label);
+  expect(button).toBeDefined();
+  await act(async () => button!.click());
+}
+async function select(id: string, value: string) {
+  await act(async () => {
+    const element = host.querySelector<HTMLSelectElement>(`#${id}`)!;
+    element.value = value; element.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+}
+describe('authenticated responsive Files screen', () => {
+  it('loads one scoped list and supplies semantic table and card presentations without private fields or actions', async () => {
+    fetcher.mockResolvedValue(response(wirePage([wireFile({ owner_phone: 'PRIVATE', address: 'PRIVATE', description: 'PRIVATE' })])));
+    await render();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(host.querySelector('table caption')?.textContent).toBe('فایل‌های قابل دسترسی');
+    expect(host.querySelector('.files-cards article h2')?.textContent).toContain('PF-TEST');
+    expect(host.querySelector('th[scope="row"] bdi')?.getAttribute('dir')).toBe('ltr');
+    expect(host.textContent).not.toContain('PRIVATE');
+    expect(host.querySelector('a')).toBeNull();
+    expect(host.querySelector('input')).toBeNull();
+    expect(host.textContent).toContain('۹۹۹٬۹۹۹٬۹۹۹٬۹۹۹٬۹۹۹٬۹۹۹٫۹۹ تومان');
+  });
+  it('shows rent zero values, nulls and valuable/status badges', async () => {
+    fetcher.mockResolvedValue(response(wirePage([wireFile({ transaction_type: 'rent', status: 'archived', total_price: null,
+      deposit_amount: '0.00', monthly_rent: '0.00', region_name: null, is_valuable: true })])));
+    await render();
+    expect(host.querySelector('.files-cards')?.textContent).toContain('ودیعه: ۰ تومان');
+    expect(host.querySelector('.files-cards')?.textContent).toContain('اجاره ماهانه: ۰ تومان');
+    expect(host.querySelector('.files-cards')?.textContent).toContain('منطقه نامشخص');
+    expect(host.querySelector('.files-badges')?.textContent).toContain('بایگانی‌شده');
+  });
+  it('uses server count and local page construction; every filter and reset returns to page one', async () => {
+    fetcher.mockResolvedValue(response(wirePage([wireFile()], { count: 51, next: 'https://foreign.invalid/' })));
+    await render();
+    expect(host.textContent).toContain('۵۱ فایل مطابق فیلترها');
+    await click('بعدی');
+    expect(fetcher.mock.lastCall?.[0]).toBe('/api/v1/property-files/?page=2');
+    await select('files-transaction', 'rent');
+    await select('files-status', 'active');
+    await select('files-valuable', 'false');
+    expect(fetcher.mock.lastCall?.[0]).toBe('/api/v1/property-files/?page=1&transaction_type=rent&status=active&is_valuable=false');
+    await click('پاک کردن فیلترها');
+    expect(fetcher.mock.lastCall?.[0]).toBe('/api/v1/property-files/?page=1');
+  });
+  it('distinguishes real empty and filtered empty states', async () => {
+    fetcher.mockResolvedValue(response(wirePage([])));
+    await render();
+    expect(host.textContent).toContain('هنوز فایلی برای نمایش');
+    await select('files-status', 'active');
+    expect(host.textContent).toContain('فایلی با این فیلترها پیدا نشد');
+    expect(host.querySelector('table')).toBeNull();
+  });
+  it('keeps network failure separate from empty results and retries explicitly', async () => {
+    fetcher.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(response(wirePage([])));
+    const store = await render();
+    expect(store.getSnapshot().status).toBe('authenticated');
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('دریافت فایل‌ها انجام نشد');
+    expect(host.textContent).not.toContain('هنوز فایلی');
+    await click('تلاش دوباره');
+    expect(host.textContent).toContain('هنوز فایلی');
+  });
+  it('clears rows on refresh and handles forbidden without logout or auth revalidation', async () => {
+    const api = fakeApi();
+    const store = await render(new AuthStore(api));
+    fetcher.mockResolvedValue(response({}, 403));
+    await click('تازه‌سازی');
+    expect(host.textContent).not.toContain('PF-TEST');
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe('اجازه مشاهده فایل‌ها را ندارید.');
+    expect(store.getSnapshot().status).toBe('authenticated');
+    expect(api.me).toHaveBeenCalledTimes(1);
+    expect(api.logout).not.toHaveBeenCalled();
+  });
+  it('recovers invalid pages to page one', async () => {
+    fetcher.mockResolvedValueOnce(response(wirePage([], { count: 51, next: '/api/v1/property-files/?page=2' })))
+      .mockResolvedValueOnce(response({}, 404)).mockResolvedValue(response(wirePage([])));
+    await render(); await click('بعدی');
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('صفحه دیگر');
+    await click('بازگشت به صفحه اول');
+    expect(fetcher.mock.lastCall?.[0]).toBe('/api/v1/property-files/?page=1');
+  });
+  it.each([400, 500, 502])('shows an explicit error for %s instead of fabricated empty success', async status => {
+    fetcher.mockResolvedValue(status === 502 ? response({ unexpected: true }) : response({}, status));
+    await render();
+    expect(host.querySelector('[role="alert"]')).not.toBeNull();
+    expect(host.querySelector('table')).toBeNull();
+    expect(host.textContent).not.toContain('هنوز فایلی');
+  });
+  it('cancels a pending pagination request on filter change and supports previous-page navigation', async () => {
+    const pending = deferred<Response>();
+    fetcher.mockResolvedValueOnce(response(wirePage([], { count: 51, next: '/ignored' })))
+      .mockReturnValueOnce(pending.promise).mockResolvedValue(response(wirePage([])));
+    await render(); await click('بعدی');
+    const signal = fetcher.mock.calls[1][1].signal as AbortSignal;
+    await select('files-valuable', 'true');
+    expect(signal.aborted).toBe(true);
+    await act(async () => pending.resolve(response(wirePage([wireFile({ code: 'PF-OLD-PAGE' })]))));
+    expect(host.textContent).not.toContain('PF-OLD-PAGE');
+    fetcher.mockResolvedValueOnce(response(wirePage([], { count: 51, next: '/ignored' })))
+      .mockResolvedValueOnce(response(wirePage([], { count: 51, previous: '/ignored' })))
+      .mockResolvedValue(response(wirePage([])));
+    await click('پاک کردن فیلترها'); await click('بعدی'); await click('قبلی');
+    expect(fetcher.mock.lastCall?.[0]).toBe('/api/v1/property-files/?page=1');
+  });
+  it('revalidates a repeated 401 once without a remount retry loop', async () => {
+    const api = fakeApi(); fetcher.mockResolvedValue(response({}, 401));
+    await render(new AuthStore(api));
+    expect(api.me).toHaveBeenCalledTimes(2);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('دسترسی نشست');
+  });
+  it('expired session revalidation removes Files and shows login', async () => {
+    const api = fakeApi(); vi.mocked(api.me).mockResolvedValueOnce(testUser).mockRejectedValue(new ApiError(401));
+    fetcher.mockResolvedValue(response({}, 401));
+    await render(new AuthStore(api));
+    expect(host.querySelector('input[name="password"]')).not.toBeNull();
+    expect(host.querySelector('#files-heading')).toBeNull();
+  });
+  it('aborts old filter requests and ignores late completion even if transport ignores abort', async () => {
+    const old = deferred<Response>();
+    fetcher.mockReturnValueOnce(old.promise).mockResolvedValue(response(wirePage([wireFile({ code: 'PF-CURRENT' })])));
+    await render();
+    expect(host.textContent).toContain('در حال دریافت فایل‌ها');
+    const signal = fetcher.mock.calls[0][1].signal as AbortSignal;
+    await select('files-status', 'active');
+    expect(signal.aborted).toBe(true);
+    await act(async () => old.resolve(response(wirePage([wireFile({ code: 'PF-STALE' })]))));
+    expect(host.textContent).toContain('PF-CURRENT');
+    expect(host.textContent).not.toContain('PF-STALE');
+  });
+  it.each(['logout', 'cross-tab', 'workspace', 'role'] as const)('discards pending data during %s transition', async transition => {
+    const old = deferred<Response>();
+    fetcher.mockReturnValueOnce(old.promise).mockResolvedValue(response(wirePage([])));
+    const api = fakeApi(); const store = await render(new AuthStore(api));
+    const signal = fetcher.mock.calls[0][1].signal as AbortSignal;
+    await act(async () => {
+      if (transition === 'logout') await store.logout();
+      else if (transition === 'cross-tab') store.receive('signed-out');
+      else {
+        vi.mocked(api.me).mockResolvedValue(transition === 'workspace' ? { ...testUser, workspace_id: 'changed-workspace' } : { ...testUser, role: 'secretary' });
+        if (transition === 'role') fetcher.mockResolvedValue(response({}, 403));
+        store.receive('session-changed');
+      }
+    });
+    expect(signal.aborted).toBe(true);
+    await act(async () => old.resolve(response(wirePage([wireFile({ code: 'PF-OLD-IDENTITY' })]))));
+    expect(host.textContent).not.toContain('PF-OLD-IDENTITY');
+  });
+  it('aborts when navigating away/unmounting the protected screen', async () => {
+    const old = deferred<Response>(); fetcher.mockReturnValue(old.promise);
+    await render();
+    const signal = fetcher.mock.calls[0][1].signal as AbortSignal;
+    await act(async () => root.render(<p>صفحه دیگر</p>));
+    expect(signal.aborted).toBe(true);
+    await act(async () => old.resolve(response(wirePage())));
+    expect(host.textContent).toBe('صفحه دیگر');
+  });
+});

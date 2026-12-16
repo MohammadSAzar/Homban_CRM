@@ -24,6 +24,7 @@ export class AuthStore {
   private generation = 0;
   private checkFlight: Promise<void> | null = null;
   private activityFlight: Promise<void> | null = null;
+  private unauthorizedGeneration = -1;
 
   constructor(private api: AuthApi, private publish: (signal: AuthSignal) => void = () => {}) {}
   getSnapshot = () => this.state;
@@ -57,6 +58,14 @@ export class AuthStore {
       .finally(() => { if (this.checkFlight === flight) this.checkFlight = null; });
     this.checkFlight = flight;
     return flight;
+  };
+
+  // A protected GET may trigger one automatic recheck per session generation.
+  // check() remounts protected routes: repeated endpoint 401s must not form a loop.
+  checkAfterUnauthorized = (): Promise<void> => {
+    if (this.unauthorizedGeneration === this.generation) return Promise.resolve();
+    this.unauthorizedGeneration = this.generation;
+    return this.check();
   };
 
   login = async (credentials: Credentials): Promise<void> => {

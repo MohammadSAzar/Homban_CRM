@@ -4,6 +4,7 @@ import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useLocation } fr
 import { destinations, initialDestination, quickActions } from './navigation';
 import { AuthProvider, useAuth } from './auth/AuthProvider';
 import { AuthBoundary } from './auth/AuthBoundary';
+import { FilesPage } from './files/FilesPage';
 import './styles.css';
 
 function Navigation({ label, className }: { label: string; className: string }) {
@@ -19,7 +20,7 @@ function Home() {
   return <section className="panel"><span className="badge">فضای مشاور</span><h1>امروز از کجا شروع کنیم؟</h1>
     <p>مسیرهای اصلی کار شما، در یک نگاه.</p><div className="actions">{quickActions.map(action =>
       <Link className="action" key={action.path} to={action.path}>{action.label}<small>به‌زودی</small></Link>)}</div>
-    <p className="notice">این نسخه فقط نمای اولیه همبان است؛ عملیات کاری هنوز فعال نیست.</p></section>;
+    <p className="notice">مشاهده فهرست فایل‌ها فعال است؛ مسیرهای ثبت اطلاعات هنوز آماده نیستند.</p></section>;
 }
 function App() {
   const { user, store } = useAuth();
@@ -47,7 +48,8 @@ function App() {
       <main id="content" ref={main} tabIndex={-1}><Routes>
         <Route path="/" element={<Navigate replace to={initialDestination(window.matchMedia('(min-width: 64rem)').matches)}/>}/>
         <Route path="/home" element={<Home/>}/>
-        {destinations.filter(item => item.path !== '/home').map(item => <Route key={item.path} path={item.path} element={<Placeholder title={item.label}/>}/>)}
+        <Route path="/files" element={<FilesPage/>}/>
+        {destinations.filter(item => item.path !== '/home' && item.path !== '/files').map(item => <Route key={item.path} path={item.path} element={<Placeholder title={item.label}/>}/>)}
         {quickActions.map(item => <Route key={item.path} path={item.path} element={<Placeholder title={item.label}/>}/>)}
         <Route path="*" element={<section className="panel"><h1>صفحه پیدا نشد</h1><Link to="/">بازگشت به همبان</Link></section>}/>
       </Routes></main></div><Navigation label="ناوبری اصلی موبایل" className="mobile-nav"/></>;

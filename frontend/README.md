@@ -114,3 +114,26 @@ Browser acceptance with the real local backend:
 
 Session expiry, cookie Secure behavior and full restart/cross-tab timing need actual browser
 acceptance; no automated test/build/typecheck or browser execution was performed by Codex.
+# F0.3-B: read-only canonical Files
+
+The `/files` route uses `GET /api/v1/property-files/` through the existing same-origin
+development proxy and browser session. Only `transaction_type`, `status`,
+`is_valuable`, and `page` are sent. The backend fixes page size at 50 and orders
+newest first. No additional environment variables or dependencies are required.
+
+Desktop tables and mobile cards share one list response. No contacts, addresses,
+notes, images, detail fetches, mutation controls, search, or Matching actions are
+included. A genuinely empty authorized scope is expected and requires no seed data.
+Financial decimal strings are formatted without floating-point conversion.
+
+An endpoint 401 can trigger one automatic session recheck per authentication
+generation. Repeated Files 401s with a successful `/me/` produce an explicit retry
+state instead of a remount loop. Files 403 and temporary failures do not log out the
+user. Requests are aborted and stale completions ignored on request/auth changes.
+No Files result is persisted in browser storage.
+
+Verification is owner-run and pending: run `npm run typecheck`, `npm test`, and
+`npm run build` separately from `frontend/`. Check desktop/mobile layouts, keyboard
+controls, real empty results, filters, pagination, expiry, outage/retry, and cross-tab
+logout in the local browser. DOM tests cover both presentation structures; actual
+responsive CSS, browser cookies, and backend integration require browser acceptance.
