@@ -1,32 +1,49 @@
 # Session handoff
 
-Updated: 2026-12-13.
-Repository: D:/Future/Homebia/SAAS/HombanCRM.
-Branch: main. HEAD: a4d253a42b841854c77cf686f112cf935b9e5447.
-Local Git ref/reflog corroborate these identifiers; no Git command was run.
-Owner reported a clean starting tree; this six-Markdown-file sync is uncommitted.
+Updated: 2026-12-16.
+Repository: HombanCRM.
+Latest owner-reported committed baseline: main, ee880ed (F0.3-B).
+Clean tree was owner-confirmed immediately after that commit, not independently
+verified now. This PPKS update is uncommitted; no Git command was run.
 
 ## Completed baseline
-PPKS a67eff3, F0.1 07422ac, F0.2-BE 66c3374 and F0.2-FE a4d253a are
-committed milestones. CURRENT_STATE.md records source evidence, owner-reported
-2746 backend passes, 31/31 frontend passes and local browser acceptance separately.
-No test, build, validation or database operation ran during this sync.
+F0.1 shell and F0.2 persistent browser authentication remain implemented.
+F0.3-B now provides the bounded read-only canonical Files list. Owner reports
+72/72 frontend tests, typecheck and production build passed. Desktop/mobile empty
+states were checked earlier; subsequent live-data acceptance showed all six
+synthetic files and working implemented filters, without observed frontend errors.
+No new backend suite execution is claimed; the prior owner result was 2746 passes.
+
+C2 valid single-Team bootstrap and C3 six-file local seed both completed with
+independent owner-reported VERIFY PASSED. Scripts/manifests remain private external
+operator artifacts: do not copy, modify or mirror them. Original account/Workspace
+preservation and exact provisioning scope are summarized in CURRENT_STATE.md.
 
 ## Exactly one next task
-Plan F0.3: the first functional Files screen, by inspecting the actual backend
-routes, serializers, filters, pagination, role/Workspace scope and contact-visibility
-rules, then defining a bounded permission-aware screen and acceptance criteria.
-Do not implement it yet or claim a backend endpoint before inspecting it.
+Prepare a bounded read-only local Matching publication/recovery assessment for the
+C3 Redis/Kombu timeout. Establish the owner-run inspection steps needed to determine
+current work state, broker/worker availability and safe recovery through existing
+mechanisms. Produce a proposal only; do not rerun seeding, start services or execute
+recovery without separate approval.
 
-## Constraints for that task
-Preserve file-first advisor desktop, action-oriented mobile and the existing five-tab
-shell. Keep design approval distinct from operational workflows. Do not infer access
-from purchaser flags, displayed role labels or authentication alone. Manager UX stays
-separate. Respect the active task's execution restrictions over generic workflow commands.
+## Critical distinction
+C3 database writes committed and were verified. Publication of Matching work IDs
+1-6 timed out afterward. Pending work may be retained, but current work state and
+successful delivery/processing are unverified. Neither frontend acceptance nor
+successful seeding proves Redis, Celery or Matching operational health.
 
-## Open evidence and mirror notes
-Engineering docs contain stale milestone descriptions; see CURRENT_STATE.md.
-Local session/browser acceptance is not deployment or full security certification.
-Specific F0.3 API/action scope remains to be established in the planning task above.
-PPKS structural validation has not been run for this edit. Project Sources manual sync
-remains pending; no mirror revision/date is asserted and nothing was uploaded.
+## Deferred acceptance and scope
+- Browser pagination beyond 50 results is pending; six rows only cover page one.
+- Eventual seed cleanup needs explicit approval, private-manifest verification and
+  dependency checks. No deletion of C2 topology, unrelated or modified records.
+- CRUD/detail/search, discovered inbox, approval, Matching actions, calling/sharing
+  and other future frontend workflows remain outside F0.3.
+- Preserve approved navigation, current sessions, tenant/privacy enforcement and the
+  separate manager UX track. No permission refactor is implicitly approved.
+- Local checks are not production/security certification; operational gates remain.
+
+## Documentation and mirror
+No new decision IDs or architectural approvals are needed for this milestone sync.
+PPKS validation has not run. Owner should run python ppks/validate.py separately,
+then review and commit under HEEP. Project Sources manual mirror sync remains pending;
+never upload the private local operator scripts or manifests with these documents.

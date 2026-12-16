@@ -1,54 +1,79 @@
 # Current state
 
-Updated: 2026-12-13. Milestone sync only; no runtime verification performed here.
+Updated: 2026-12-16. Milestone sync only; no runtime verification performed here.
 
 ## Repository and evidence
-- Repository: D:/Future/Homebia/SAAS/HombanCRM.
-- Branch: main; HEAD: a4d253a42b841854c77cf686f112cf935b9e5447.
-- Independently read .git/HEAD, refs/heads/main and recent HEAD reflog without Git commands. The ref/reflog corroborate the milestone identifiers below; this is not a commit-content or working-tree diff verification.
-- Working tree was clean at task start according to the owner, not independently checked. This sync modifies only the six existing ppks Markdown files; it is not committed by Codex.
-- Evidence levels below are distinct: design approval, repository source inspection, commit metadata, owner-run automated checks and owner-observed local browser acceptance.
+- Repository: HombanCRM.
+- Latest owner-reported committed baseline: main, ee880ed (F0.3-B). The owner confirmed a clean working tree immediately after that commit; this is not a current independent Git inspection.
+- No Git metadata, database or private operator manifests were inspected in this sync. Owner reports below are attributed evidence, not checks executed by Codex.
+- This update changes only relevant PPKS Markdown handoff records and is not committed by Codex.
+- Design approval, committed implementation, automated checks, browser observations and local database provisioning are distinct evidence levels.
 
 ## Implemented milestones
 | Milestone | Commit | State and evidence |
 | --- | --- | --- |
-| PPKS installation | a67eff3 | Previously installed and committed; ref/reflog corroborates owner report. This is a subsequent knowledge refresh. |
-| F0.1 advisor shell | 07422ac | React/TypeScript/Vite, Persian RTL, responsive desktop sidebar and five mobile destinations. Desktop root starts Files; mobile starts Home. Source: frontend/src/main.tsx and navigation.ts. Navigation works; CRM destinations and File/Customer/Task quick-add operations remain placeholders. |
-| F0.2-BE browser sessions | 66c3374 | Django database-backed Workspace-bound customer sessions; CSRF; HttpOnly cookies; server logout; server-enforced seven-day idle/thirty-day absolute defaults. JWT APIs retained. Source: apps/accounts/browser_sessions.py, urls.py and config/settings/base.py. |
-| F0.2-FE browser integration | a4d253a | Real login, me bootstrap, persistent-cookie restoration, protected shell, cross-tab signals, explicit outage handling and foreground activity integration. Source: frontend/src/auth/ and main.tsx. |
+| PPKS installation | a67eff3 | Previously installed and committed; historical milestone evidence retained. |
+| F0.1 advisor shell | 07422ac | React/TypeScript/Vite, Persian RTL, responsive sidebar and five mobile destinations. Desktop root starts Files; mobile starts Home. Other feature destinations and File/Customer/Task quick-add remain placeholders unless separately implemented. |
+| F0.2-BE browser sessions | 66c3374 | Workspace-bound Django database sessions, CSRF, HttpOnly cookies, server logout and configurable seven-day idle/thirty-day absolute defaults. Existing JWT APIs retained. |
+| F0.2-FE browser integration | a4d253a | Real login, current-user bootstrap, persistent-cookie restoration, protected shell, cross-tab signals, explicit outage handling and foreground activity integration. |
+| F0.3-B canonical Files list | ee880ed | Bounded read-only /files screen implemented and owner-accepted: desktop table/mobile cards, authorized server list, implemented filters, result count and page controls, loading/empty/error states. No feature mutation workflows added. |
 
-Verified route definitions use GET /api/v1/auth/session/csrf/, POST
-/api/v1/auth/session/login/, POST /api/v1/auth/session/logout/, POST
-/api/v1/auth/session/activity/, and GET /api/v1/auth/me/. See
-apps/accounts/urls.py and docs/CUSTOMER_BROWSER_SESSIONS.md for full contracts.
-Frontend stores no authentication credentials in localStorage/sessionStorage;
-CSRF and current identity stay in memory while the browser holds the HttpOnly session cookie.
+Implementation references: frontend/src/main.tsx, navigation.ts, auth/, files/;
+apps/accounts/urls.py and browser_sessions.py; apps/properties/urls.py, views.py,
+serializers.py, filters.py and policies.py. These are navigation references, not a
+claim that code was re-audited during this documentation sync.
 
 ## Owner-reported verification (not rerun by Codex)
-- Backend: 2746 pytest passed; Django system check passed; migration dry-run check reported no changes.
-- Frontend: 31/31 Vitest passed; TypeScript typecheck passed; production Vite build passed.
-- Local Django/Vite browser acceptance: real login, page-refresh persistence, browser-restart persistence, cross-tab logout, unavailable state during backend outage and successful automatic recovery.
-- These are local observations, not production deployment approval or a comprehensive security certification. The inspected provider rechecks on focus, visibility and pageshow events; the observation does not establish unconditional background recovery or a new polling guarantee.
-- Owner reports a local demo Workspace/account only in the development database. No database was inspected, and no demo identifiers, credentials or private data are copied into PPKS.
+- Backend: last previously reported result remains 2746 pytest passed, Django check passed and migration dry-run check with no changes. No new backend suite result is asserted for F0.3.
+- Frontend F0.2 historical result: 31/31 tests, typecheck and production build passed.
+- Frontend F0.3-B: 72/72 automated tests, TypeScript typecheck and production build passed.
+- Earlier local browser checks covered authentication, refresh/restart persistence, cross-tab logout, outage handling/recovery, and desktop/mobile Files empty states.
+- Subsequent owner browser acceptance used the existing demo-manager session: all six synthetic files were visible at /files, all implemented filter controls worked, and no frontend error was observed. This does not assert a separately repeated live-data device/browser matrix.
+- Pagination beyond the first 50 results remains browser-unverified. Six records cannot establish that acceptance case.
+- Local observations are not production deployment approval, comprehensive security certification or proof of Matching/Redis health.
 
-## Approved UX versus implementation
-Advisor desktop entry is file-first; mobile is a complete, action-oriented CRM target.
-The implemented shell has Home, Files, Customers, Map and Chat navigation plus global
-File/Customer/Task quick-add. Destination placeholders do not mean the underlying
-frontend workflows are operational. Primary color #173F38 and Persian RTL remain approved.
-Cross-device continuity/drafts, permission-aware dialer handoff and native image sharing
-are approved design requirements, not implemented/tested features of F0.1/F0.2.
-Dedicated manager UX remains a separate future track. Original fifteen-batch/detail
-approval provenance is preserved in DECISIONS.md, not newly certified by this sync.
+## F0.3 scope and privacy
+The list uses GET /api/v1/property-files/ with supported transaction_type, status,
+is_valuable and page parameters. Backend scope remains authoritative; newest-first
+ordering and a fixed 50-row page size remain unchanged. Financial Decimal values
+are formatted without floating-point conversion. The list excludes contacts,
+precise addresses and private notes; it does not fetch detail per row.
 
-## Remaining limitations and discrepancies
-- First functional CRM frontend screens are not built. Backend feature availability must be inspected per screen; this sync does not establish PropertyFile endpoint/field/action contracts for F0.3.
-- Permission-aware frontend action/field mapping and any specifically justified permission refactors remain separate work. Authentication and role labels are not authorization. Do not infer access from purchaser/owner identity or reopen closed backend decisions from historical wording alone.
-- Full security verification, deployed host/HTTPS/cookie configuration, browser/device coverage and production operational acceptance remain outside these local milestones. Prior recovery/monitoring, storage-retention and workload/read-consistency limitations are not closed by frontend acceptance.
-- docs/ARCHITECTURE.md still says frontend not selected; docs/CUSTOMER_BROWSER_SESSIONS.md and frontend/README.md retain verification-pending text. Older docs/CURRENT_STATE.md and AGENTS/ADR passages also retain historical phase wording. Current code, milestone metadata and the attributed owner results supersede stale status descriptions, not architectural decisions. Those files were not edited.
-- The 2026-12-11 PPKS installation snapshot was accurate at installation; its uncommitted/no-frontend/2715-test state is historical, not the current milestone baseline.
-- Project Sources manual mirror sync remains pending; no upload or integration was attempted.
+CRUD, functional detail navigation, text search, discovered-file inbox, approval,
+Matching shortcuts, calling and sharing were not implemented in F0.3. Other future
+modules are not activated by this milestone. Role labels, purchaser identity and
+Workspace ownership are not substitutes for endpoint authorization.
+
+## Local acceptance provisioning (owner-reported, not repository features)
+- C2 completed and independently reported VERIFY PASSED with committed acknowledgement True: one synthetic Range Manager and one active Range establish valid single_team topology. Original demo-manager and Workspace identity were preserved. The Range Manager is canonical authority; the existing Agency Manager is not granted new organizational authority.
+- C3 completed and independently reported VERIFY PASSED: one synthetic consultant and membership, one City, one Region and six synthetic PropertyFiles exist in the existing local demo Workspace. The six-file dataset exercises sale/rent, valuable/nonvaluable, supported statuses and zero/fractional values.
+- C2/C3 scripts and manifests are private local operator artifacts outside Git. Never copy them, their concrete identifiers, credentials or sensitive contents into PPKS or Project Sources. This sync records outcomes only.
+- These are local database changes, not committed provisioning features or production rollout evidence.
+
+## Open follow-ups
+- **OPEN — Matching publication/recovery:** owner reports Redis/Kombu connection timeout while publishing Matching work IDs 1-6 after the C3 commit. The main database seed committed and was independently verified. Publication failure is not failed database creation. Durable work may remain available for recovery, but its current pending/completed state, broker availability, workers and recovery activation have not been inspected. Do not rerun seeding to recover publication. Recovery requires separate review and owner execution; do not claim Matching or Redis is healthy.
+- **OPEN — 50+ pagination acceptance:** separately scope a bounded acceptance test; do not silently expand the six-record seed.
+- **OPEN — eventual demo cleanup decision:** retain current data pending an explicitly approved dependency-aware cleanup plan. Use private manifest identities and unchanged-state checks; never delete unrelated/subsequently modified records, C2 topology or protected derived records to force cleanup. No cleanup is authorized by this sync.
+- Deployment, complete security checks, operational monitoring/recovery, storage retention, workload measurement and paginated-read consistency remain separate acceptance concerns.
+
+## Approved UX and historical documentation
+Desktop advisor entry remains file-first; mobile remains a complete action-oriented
+CRM target. Five mobile destinations, global quick-add, Persian RTL and primary
+#173F38 remain unchanged. Cross-device continuity/drafts, permission-aware dialer
+handoff and native image sharing remain approved design requirements, not delivered
+F0.3 functionality. Dedicated manager UX remains a separate future track.
+
+DECISIONS.md preserves historical approvals and milestone-era descriptions; its
+2026-12-13 placeholder/planning wording is historical, not the current Files state.
+No new durable architecture/product decision is introduced by this sync. Earlier
+engineering-document status discrepancies remain recorded history; docs/ was not
+updated or re-audited. The installation snapshot and older PPKS HEAD/test counts
+must not be mistaken for the latest owner-reported milestone.
+
+Project Sources manual mirror sync remains pending. Private operator artifacts must
+never accompany any Markdown mirror. No upload was attempted.
 
 ## Next task
-Plan F0.3: the first functional Files screen against freshly inspected backend APIs,
-with permission-aware scope. Planning only; do not assume endpoint or field contracts.
+Prepare a bounded read-only local Matching publication/recovery assessment for the
+C3 timeout, identifying owner-run checks and a safe recovery proposal without
+re-seeding data or starting services. Execution requires separate approval.
