@@ -1,10 +1,10 @@
 # Current state
 
-Updated: 2026-12-16. Milestone sync only; no runtime verification performed here.
+Updated: 2026-12-17. Milestone sync only; no runtime verification performed here.
 
 ## Repository and evidence
 - Repository: HombanCRM.
-- Latest owner-reported committed baseline: main, ee880ed (F0.3-B). The owner confirmed a clean working tree immediately after that commit; this is not a current independent Git inspection.
+- Owner-reported baseline before this sync: main at 35c5cb7 (docs(ppks): record F0.3 acceptance and matching follow-up). Working tree clean, seven commits ahead of origin/main, no push performed.
 - No Git metadata, database or private operator manifests were inspected in this sync. Owner reports below are attributed evidence, not checks executed by Codex.
 - This update changes only relevant PPKS Markdown handoff records and is not committed by Codex.
 - Design approval, committed implementation, automated checks, browser observations and local database provisioning are distinct evidence levels.
@@ -30,7 +30,7 @@ claim that code was re-audited during this documentation sync.
 - Earlier local browser checks covered authentication, refresh/restart persistence, cross-tab logout, outage handling/recovery, and desktop/mobile Files empty states.
 - Subsequent owner browser acceptance used the existing demo-manager session: all six synthetic files were visible at /files, all implemented filter controls worked, and no frontend error was observed. This does not assert a separately repeated live-data device/browser matrix.
 - Pagination beyond the first 50 results remains browser-unverified. Six records cannot establish that acceptance case.
-- Local observations are not production deployment approval, comprehensive security certification or proof of Matching/Redis health.
+- Browser acceptance does not establish Matching or Redis health. Local checks do not certify production deployment or security.
 
 ## F0.3 scope and privacy
 The list uses GET /api/v1/property-files/ with supported transaction_type, status,
@@ -50,8 +50,55 @@ Workspace ownership are not substitutes for endpoint authorization.
 - C2/C3 scripts and manifests are private local operator artifacts outside Git. Never copy them, their concrete identifiers, credentials or sensitive contents into PPKS or Project Sources. This sync records outcomes only.
 - These are local database changes, not committed provisioning features or production rollout evidence.
 
+## Local Redis and Celery startup (owner-verified 2026-12-17)
+Django, MySQL and Python remain on Windows 10 Enterprise build 19045. WSL2 runs
+Ubuntu 24.04 LTS with Redis Server and CLI 7.4.12 from the official Redis APT
+repository. Redis listens only on IPv4/IPv6 loopback with protected mode enabled.
+The owner verified PONG in Ubuntu, Windows TCP connectivity and redis-py 6.4.0
+connectivity. Redis service autostart remains disabled.
+
+Start Redis when needed in Ubuntu Bash and wait for PONG:
+
+```bash
+sudo systemctl start redis-server
+redis-cli PING
+```
+
+With the local queue isolated, use a dedicated Windows PowerShell terminal at
+the repository root with the existing virtual environment active:
+
+```powershell
+$env:DJANGO_SETTINGS_MODULE = "config.settings.development"
+python -B -m celery -A config worker --loglevel=INFO --pool=solo --concurrency=1 --queues=celery
+```
+
+The owner verified Celery 5.6.3 startup (entry point `config`, app `homban`,
+broker `redis://127.0.0.1:6379/0`, task results disabled) and registration of
+both Matching tasks. Beat was unnecessary for this recovery. The external C3
+recovery script is a historical artifact. Never include it in routine startup
+or automatically replay the work.
+
+## F0.3-C3 scoped Matching recovery — accepted and closed locally
+The original seed committed before Redis/Kombu publication timed out. On
+2026-12-17 the owner reported passing the read-only database preflight, external
+script AST check and check mode. Recovery targeted only the six existing
+RecommendationWork rows in the synthetic demo Workspace. No reseeding, global
+recovery, reset, purge, product code or schema changes occurred.
+
+- Six initial producer signals were observed. The worker received and processed
+  14 tasks including continuations. All returned True, with no errors or retries
+  observed in the supplied logs.
+- Independent database verification passed. All six rows completed in
+  `discover`: IDs 1 and 4 at step 3, IDs 2, 3, 5 and 6 at step 2. Zero Customers,
+  zero associated recommendations and no other pending work in this Workspace.
+- The six PropertyFiles matched the original SHA-256 baseline covering concrete
+  file fields and selected immutable work identities. Related records were not
+  exhaustively fingerprinted. Notifications were not independently counted.
+- No application tests or builds were rerun during recovery. This result covers
+  one local zero-customer case. Comprehensive Matching acceptance, production
+  readiness and Windows/Ubuntu security maintenance remain unverified.
+
 ## Open follow-ups
-- **OPEN — Matching publication/recovery:** owner reports Redis/Kombu connection timeout while publishing Matching work IDs 1-6 after the C3 commit. The main database seed committed and was independently verified. Publication failure is not failed database creation. Durable work may remain available for recovery, but its current pending/completed state, broker availability, workers and recovery activation have not been inspected. Do not rerun seeding to recover publication. Recovery requires separate review and owner execution; do not claim Matching or Redis is healthy.
 - **OPEN — 50+ pagination acceptance:** separately scope a bounded acceptance test; do not silently expand the six-record seed.
 - **OPEN — eventual demo cleanup decision:** retain current data pending an explicitly approved dependency-aware cleanup plan. Use private manifest identities and unchanged-state checks; never delete unrelated/subsequently modified records, C2 topology or protected derived records to force cleanup. No cleanup is authorized by this sync.
 - Deployment, complete security checks, operational monitoring/recovery, storage retention, workload measurement and paginated-read consistency remain separate acceptance concerns.
@@ -74,6 +121,4 @@ Project Sources manual mirror sync remains pending. Private operator artifacts m
 never accompany any Markdown mirror. No upload was attempted.
 
 ## Next task
-Prepare a bounded read-only local Matching publication/recovery assessment for the
-C3 timeout, identifying owner-run checks and a safe recovery proposal without
-re-seeding data or starting services. Execution requires separate approval.
+Prepare a browser acceptance plan for Files pagination across the 50-row boundary, covering page navigation and filter resets without changing the six-file demo seed.

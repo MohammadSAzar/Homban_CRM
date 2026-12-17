@@ -1,6 +1,6 @@
 # Lightweight roadmap
 
-Updated: 2026-12-16. Approval, implementation and verification are different states.
+Updated: 2026-12-17. Approval, implementation and verification are different states.
 
 | Phase | Current evidence level | Boundary |
 | --- | --- | --- |
@@ -11,8 +11,8 @@ Updated: 2026-12-16. Approval, implementation and verification are different sta
 | F0.2-FE | Implemented at a4d253a; historical 31/31 frontend passes and local browser acceptance. | Session architecture remains unchanged. |
 | F0.3-A/B | API/permission planning followed by bounded read-only Files implementation at ee880ed. Owner reports 72/72 frontend passes, typecheck/build and local browser acceptance. | Only canonical list, implemented filters, counts and page controls; 50+ pagination not browser-verified. |
 | F0.3-C2/C3 local acceptance preparation | Owner-reported bootstrap and seed completed and independently verified; six files visible and implemented filters working. | Private external operator artifacts and local database state, not new repository/product features. |
-| **Next: Matching timeout assessment** | **Open operational follow-up: prepare a bounded read-only recovery assessment for C3 publication failure.** | Database seed succeeded; broker/work processing health unverified. No service startup, recovery execution or reseeding without separate approval. |
-| Additional pagination acceptance | Pending separately scoped 50+ browser case. | Do not automatically enlarge the six-record seed. |
+| F0.3-C3 local Matching recovery | Accepted and closed 2026-12-17. Owner independently verified all six work records completed and the six files remained unchanged. | Local zero-customer case only. See CURRENT_STATE.md for startup and verification limits. |
+| **Next: Additional pagination acceptance** | Plan the pending 50+ browser case. | Do not automatically enlarge the six-record seed. |
 | Eventual local seed cleanup | Decision and dependency-aware plan pending. | No automatic cleanup; preserve C2 and unrelated/modified data. |
 | Subsequent CRM screens and richer workflows | Future, subject to bounded approval and API verification. | Detail/CRUD/search, discovered inbox, approval, Matching actions, calling and sharing were not implemented by F0.3. |
 | Dedicated manager UX | Separate future design track. | Advisor shell/list is not manager-workflow completion. |

@@ -1,10 +1,9 @@
 # Session handoff
 
-Updated: 2026-12-16.
+Updated: 2026-12-17.
 Repository: HombanCRM.
-Latest owner-reported committed baseline: main, ee880ed (F0.3-B).
-Clean tree was owner-confirmed immediately after that commit, not independently
-verified now. This PPKS update is uncommitted; no Git command was run.
+Owner-reported baseline before this sync: main at 35c5cb7, clean and seven commits
+ahead of origin/main. No push reported. Git was not independently inspected.
 
 ## Completed baseline
 F0.1 shell and F0.2 persistent browser authentication remain implemented.
@@ -19,18 +18,13 @@ independent owner-reported VERIFY PASSED. Scripts/manifests remain private exter
 operator artifacts: do not copy, modify or mirror them. Original account/Workspace
 preservation and exact provisioning scope are summarized in CURRENT_STATE.md.
 
-## Exactly one next task
-Prepare a bounded read-only local Matching publication/recovery assessment for the
-C3 Redis/Kombu timeout. Establish the owner-run inspection steps needed to determine
-current work state, broker/worker availability and safe recovery through existing
-mechanisms. Produce a proposal only; do not rerun seeding, start services or execute
-recovery without separate approval.
+The owner accepted and closed the local C3 Matching recovery. All six existing
+work records completed, the file fingerprint matched, and no Customers, associated
+recommendations or additional pending Workspace work remained. See CURRENT_STATE.md
+for local startup, evidence and limits. Do not replay recovery or repeat the seed.
 
-## Critical distinction
-C3 database writes committed and were verified. Publication of Matching work IDs
-1-6 timed out afterward. Pending work may be retained, but current work state and
-successful delivery/processing are unverified. Neither frontend acceptance nor
-successful seeding proves Redis, Celery or Matching operational health.
+## Exactly one next task
+Prepare a browser acceptance plan for Files pagination across the 50-row boundary, covering page navigation and filter resets without changing the six-file demo seed.
 
 ## Deferred acceptance and scope
 - Browser pagination beyond 50 results is pending; six rows only cover page one.
