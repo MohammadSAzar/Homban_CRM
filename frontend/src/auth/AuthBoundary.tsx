@@ -3,13 +3,14 @@ import { Navigate, useLocation } from 'react-router-dom';
 import { destinations, quickActions } from '../navigation';
 import { useAuth } from './AuthProvider';
 import { Login } from './Login';
+import { sessionScope } from './store';
 
 export function safeReturnPath(value: unknown): string {
   return typeof value === 'string' && [...destinations, ...quickActions].some(item => item.path === value) ? value : '/';
 }
 
 export function AuthBoundary({ children }: { children: ReactNode }) {
-  const { status, operation, message, logoutFailed, store } = useAuth();
+  const { status, user, operation, message, logoutFailed, store } = useAuth();
   const location = useLocation();
   useEffect(() => {
     if (status === 'loading') document.title = 'بررسی نشست | همبان';
@@ -32,5 +33,11 @@ export function AuthBoundary({ children }: { children: ReactNode }) {
     const from = state && typeof state === 'object' && 'from' in state ? state.from : undefined;
     return <Navigate replace to={safeReturnPath(from)}/>;
   }
-  return children;
+  if (!user) return null;
+  // Keep the same screen mounted but inaccessible while checking a returning tab.
+  const pending = status === 'revalidating';
+  return <>
+    {pending && <p role="status">در حال بررسی نشست شما…</p>}
+    <div key={sessionScope(user)} hidden={pending}>{children}</div>
+  </>;
 }

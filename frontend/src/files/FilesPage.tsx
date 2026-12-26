@@ -37,13 +37,18 @@ function errorMessage(status: number) {
 }
 type Result = { query: FileQuery; revision: number } & ({ kind: 'ready'; page: FilePage } | { kind: 'error'; status: number });
 
-function AuthorizedFiles() {
-  const { store, user } = useAuth();
+export function FilesPage() {
+  const { store, status, user } = useAuth();
   const [query, setQuery] = useState<FileQuery>({ ...initialQuery });
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState<Result | null>(null);
   const generation = useRef(0);
   useEffect(() => {
+    // Keep only the query through a foreground check. Reload rows under fresh authorization.
+    if (status !== 'authenticated' || !user) {
+      setResult(null);
+      return;
+    }
     const version = ++generation.current;
     const controller = new AbortController();
     const current = () => !controller.signal.aborted && generation.current === version &&
@@ -59,7 +64,8 @@ function AuthorizedFiles() {
       if (status === 401) void store.checkAfterUnauthorized();
     });
     return () => { ++generation.current; controller.abort(); unsubscribe(); };
-  }, [query, revision, store, user]);
+  }, [query, revision, store, status, user]);
+  if (status !== 'authenticated' || !user) return null;
   // Never render results belonging to a previous request while its replacement starts.
   const visible = result?.query === query && result.revision === revision ? result : null;
   const filtered = Boolean(query.transaction_type || query.status || query.is_valuable);
@@ -97,10 +103,4 @@ function AuthorizedFiles() {
       </nav>
     </>}
   </section>;
-}
-export function FilesPage() {
-  const { status, user } = useAuth();
-  if (status !== 'authenticated' || !user) return null;
-  // Separate component state across identities; backend remains the authorization authority.
-  return <AuthorizedFiles key={JSON.stringify([user.id, user.workspace_id, user.role, user.workspace_mode])}/>;
 }

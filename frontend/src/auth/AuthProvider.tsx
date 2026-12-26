@@ -15,7 +15,7 @@ export function AuthProvider({ children, store: supplied }: { children: ReactNod
     void store.check();
     const recheck = () => {
       const state = store.getSnapshot();
-      if (document.visibilityState === 'visible' && state.status !== 'anonymous' && !state.logoutFailed) void store.check();
+      if (document.visibilityState === 'visible' && state.status !== 'anonymous' && !state.logoutFailed) void store.check('foreground');
     };
     const activity = createActivityHandler({
       eligible: () => store.getSnapshot().status === 'authenticated',

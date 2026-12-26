@@ -2,11 +2,16 @@ import { ApiError, type AuthApi, type Credentials, type CurrentUser } from './ap
 
 export type AuthSignal = 'signed-out' | 'session-changed';
 export interface AuthState {
-  status: 'loading' | 'anonymous' | 'authenticated' | 'unavailable';
+  status: 'loading' | 'revalidating' | 'anonymous' | 'authenticated' | 'unavailable';
   user: CurrentUser | null;
   operation: 'login' | 'logout' | null;
   message: string;
   logoutFailed: boolean;
+}
+
+// Scope local screen state only. The API still authorizes each request.
+export function sessionScope(user: CurrentUser) {
+  return JSON.stringify([user.id, user.workspace_id, user.role, user.workspace_mode]);
 }
 
 export const messages = {
@@ -47,13 +52,17 @@ export class AuthStore {
     } else this.set('unavailable', error instanceof ApiError && error.status === 403 ? messages.forbidden : messages.unavailable);
   }
 
-  check = (): Promise<void> => {
+  check = (mode: 'blocking' | 'foreground' = 'blocking'): Promise<void> => {
     if (this.state.operation) return Promise.resolve();
     if (this.checkFlight) return this.checkFlight;
     const version = this.generation;
-    this.set('loading');
+    const previous = mode === 'foreground' && this.state.status === 'authenticated' ? this.state.user : null;
+    if (previous) this.set('revalidating', '', previous);
+    else this.set('loading');
     const flight = this.api.me().then(user => {
-      if (version === this.generation) this.set('authenticated', '', user);
+      if (version !== this.generation || (previous && this.state.status !== 'revalidating')) return;
+      if (previous && sessionScope(previous) !== sessionScope(user)) this.invalidate();
+      this.set('authenticated', '', user);
     }).catch(error => { if (version === this.generation) this.failure(error); })
       .finally(() => { if (this.checkFlight === flight) this.checkFlight = null; });
     this.checkFlight = flight;

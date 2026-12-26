@@ -21,7 +21,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', fetcher);
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
 });
-afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
+afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 async function render(store = new AuthStore(fakeApi())) {
   await act(async () => root.render(<MemoryRouter initialEntries={['/files']}><AuthProvider store={store}>
     <AuthBoundary><FilesPage/></AuthBoundary></AuthProvider></MemoryRouter>));
@@ -39,6 +39,83 @@ async function select(id: string, value: string) {
   });
 }
 describe('authenticated responsive Files screen', () => {
+  it('keeps the filtered second page across hidden, visible and focus events for the same session', async () => {
+    const api = fakeApi();
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    fetcher.mockResolvedValue(response(wirePage([wireFile()], { count: 51, next: '/next' })));
+    await render(new AuthStore(api));
+    await select('files-transaction', 'sale');
+    fetcher.mockResolvedValue(response(wirePage([wireFile({ code: 'PF-SECOND' })], { count: 51, previous: '/first' })));
+    await click('بعدی');
+    const pageTwo = '/api/v1/property-files/?page=2&transaction_type=sale';
+    expect(fetcher.mock.lastCall?.[0]).toBe(pageTwo);
+    visibility.mockReturnValue('hidden');
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    expect(api.me).toHaveBeenCalledTimes(1);
+
+    const pending = deferred<typeof testUser>();
+    vi.mocked(api.me).mockReturnValueOnce(pending.promise);
+    visibility.mockReturnValue('visible');
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('focus'));
+    });
+    expect(api.me).toHaveBeenCalledTimes(2);
+    expect(fetcher).toHaveBeenCalledTimes(3);
+    expect(host.textContent).not.toContain('PF-SECOND');
+    await act(async () => pending.resolve({ ...testUser, first_name: 'تازه' }));
+    expect(api.activity).not.toHaveBeenCalled();
+    expect(fetcher).toHaveBeenCalledTimes(4);
+    expect(fetcher.mock.lastCall?.[0]).toBe(pageTwo);
+    expect(host.querySelector<HTMLSelectElement>('#files-transaction')?.value).toBe('sale');
+    expect(host.textContent).toContain('صفحه ۲');
+    expect(host.textContent).toContain('PF-SECOND');
+    await click('تازه‌سازی');
+    expect(fetcher.mock.lastCall?.[0]).toBe(pageTwo);
+    await click('پاک کردن فیلترها');
+    expect(fetcher.mock.lastCall?.[0]).toBe('/api/v1/property-files/?page=1');
+  });
+
+  it.each([{ id: 'another-user' }, { workspace_id: 'another-workspace' }, { role: 'secretary' },
+    { workspace_mode: 'team' as const }])('drops the query and late rows on foreground scope change %o', async change => {
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    const api = fakeApi();
+    await render(new AuthStore(api));
+    const old = deferred<Response>();
+    fetcher.mockReturnValueOnce(old.promise).mockResolvedValue(response(wirePage([])));
+    await select('files-status', 'active');
+    const signal = fetcher.mock.lastCall?.[1].signal as AbortSignal;
+    vi.mocked(api.me).mockResolvedValueOnce({ ...testUser, ...change });
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    expect(signal.aborted).toBe(true);
+    expect(fetcher.mock.lastCall?.[0]).toBe('/api/v1/property-files/?page=1');
+    expect(host.querySelector<HTMLSelectElement>('#files-status')?.value).toBe('');
+    await act(async () => old.resolve(response(wirePage([wireFile({ code: 'PF-STALE' })]))));
+    expect(host.textContent).not.toContain('PF-STALE');
+  });
+
+  it.each(['expired', 'logout', 'cross-tab'])('clears protected state during foreground revalidation on %s', async reason => {
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    const api = fakeApi();
+    const store = await render(new AuthStore(api));
+    const pending = deferred<typeof testUser>();
+    vi.mocked(api.me).mockReturnValueOnce(pending.promise);
+    await act(async () => { window.dispatchEvent(new Event('pageshow')); });
+    expect(store.getSnapshot().status).toBe('revalidating');
+    await act(async () => {
+      if (reason === 'expired') pending.reject(new ApiError(401));
+      else {
+        if (reason === 'logout') await store.logout();
+        else store.receive('signed-out');
+        pending.resolve({ ...testUser });
+      }
+    });
+    expect(store.getSnapshot()).toMatchObject({ status: 'anonymous', user: null });
+    expect(host.querySelector('input[name="password"]')).not.toBeNull();
+    expect(host.textContent).not.toContain('PF-TEST');
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
   it('loads one scoped list and supplies semantic table and card presentations without private fields or actions', async () => {
     fetcher.mockResolvedValue(response(wirePage([wireFile({ owner_phone: 'PRIVATE', address: 'PRIVATE', description: 'PRIVATE' })])));
     await render();
