@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useNavigate, type NavigateFunction } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthProvider } from '../auth/AuthProvider';
 import { AuthBoundary } from '../auth/AuthBoundary';
@@ -9,7 +9,7 @@ import { ApiError } from '../auth/api';
 import { AuthStore } from '../auth/store';
 import { deferred, fakeApi, testUser } from '../auth/testHelpers';
 import { FilesPage } from './FilesPage';
-import { response, wireFile, wirePage } from './testHelpers';
+import { response, wireDetail, wireFile, wirePage } from './testHelpers';
 
 let host: HTMLDivElement;
 let root: Root;
@@ -22,9 +22,14 @@ beforeEach(() => {
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
-async function render(store = new AuthStore(fakeApi())) {
-  await act(async () => root.render(<MemoryRouter initialEntries={['/files']}><AuthProvider store={store}>
-    <AuthBoundary><FilesPage/></AuthBoundary></AuthProvider></MemoryRouter>));
+let navigate: NavigateFunction;
+function TestRoutes() {
+  navigate = useNavigate();
+  return <Routes><Route path="/files/:fileId?" element={<FilesPage/>}/></Routes>;
+}
+async function render(store = new AuthStore(fakeApi()), path = '/files') {
+  await act(async () => root.render(<MemoryRouter initialEntries={[path]}><AuthProvider store={store}>
+    <AuthBoundary><TestRoutes/></AuthBoundary></AuthProvider></MemoryRouter>));
   return store;
 }
 async function click(label: string) {
@@ -138,7 +143,10 @@ describe('authenticated responsive Files screen', () => {
       expect(Array.from(location.querySelectorAll('.visually-hidden'), name => name.textContent)).toEqual([city, region]);
     }
     expect(host.textContent).not.toContain('PRIVATE');
-    expect(host.querySelector('a')).toBeNull();
+    expect(host.querySelectorAll('a')).toHaveLength(2);
+    for (const selector of ['th[scope="row"] a', '.files-cards h2 a']) {
+      expect(host.querySelector(selector)?.getAttribute('href')).toBe(`/files/${wireFile().id}`);
+    }
     expect(host.querySelector('input')).toBeNull();
     expect(host.textContent).toContain('۹۹۹٬۹۹۹٬۹۹۹٬۹۹۹٬۹۹۹٬۹۹۹٫۹۹ تومان');
   });
@@ -279,5 +287,131 @@ describe('authenticated responsive Files screen', () => {
     expect(signal.aborted).toBe(true);
     await act(async () => old.resolve(response(wirePage())));
     expect(host.textContent).toBe('صفحه دیگر');
+  });
+});
+
+describe('authenticated file detail', () => {
+  const path = `/files/${wireFile().id}`;
+  const secondId = '00000000-0000-4000-8000-000000000002';
+
+  it.each(['desktop', 'mobile'])('returns from %s to a freshly authorized filtered page two', async layout => {
+    fetcher.mockResolvedValue(response(wirePage([wireFile()], { count: 51, next: '/next' })));
+    await render();
+    await select('files-transaction', 'sale');
+    await click('بعدی');
+    expect(fetcher).toHaveBeenCalledTimes(3);
+    fetcher.mockResolvedValueOnce(response(wireDetail()));
+    const selector = layout === 'desktop' ? '.files-table a' : '.files-cards a';
+    await act(async () => host.querySelector<HTMLAnchorElement>(selector)!.click());
+    expect(host.textContent).toContain('مالک آزمایشی');
+    expect(host.querySelector('table')).toBeNull();
+    fetcher.mockResolvedValueOnce(response(wirePage([wireFile({ code: 'PF-FRESH' })], { count: 51, previous: '/first' })));
+    await act(async () => {
+      if (layout === 'desktop') await navigate(-1);
+      else host.querySelector<HTMLAnchorElement>('.detail-back')!.click();
+    });
+    expect(fetcher).toHaveBeenCalledTimes(5);
+    expect(fetcher.mock.lastCall?.[0]).toBe('/api/v1/property-files/?page=2&transaction_type=sale');
+    expect(host.querySelector<HTMLSelectElement>('#files-transaction')?.value).toBe('sale');
+    expect(host.textContent).toContain('صفحه ۲');
+    expect(host.textContent).toContain('PF-FRESH');
+    expect(host.textContent).not.toContain('مالک آزمایشی');
+  });
+
+  it('continues a direct URL after login and renders authorized text, full location and exact sale values', async () => {
+    const api = fakeApi();
+    vi.mocked(api.me).mockRejectedValueOnce(new ApiError(401));
+    const city = 'نام کامل شهر آزمایشی بسیار طولانی';
+    fetcher.mockResolvedValue(response(wireDetail({ city_name: city, price_per_square_meter: '45000000.00' })));
+    const store = await render(new AuthStore(api), path);
+    expect(host.querySelector('form')).not.toBeNull();
+    expect(fetcher).not.toHaveBeenCalled();
+    await act(async () => store.login({ username: 'test', password: 'test' }));
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(fetcher.mock.lastCall?.[0]).toBe(`/api/v1/property-files/${wireFile().id}/`);
+    for (const text of [city, 'نشانی آزمایشی', 'مالک آزمایشی', '۰۰۰۰۰', '۰۰۰۰۱', 'نور مناسب',
+      '<em>متن آزمایشی</em>', '۹۹۹٬۹۹۹٬۹۹۹٬۹۹۹٬۹۹۹٬۹۹۹٫۹۹ تومان', '۴۵٬۰۰۰٬۰۰۰ تومان',
+      'پارکینگدارد', 'انباریندارد', 'آسانسورنامشخص', 'طبقه واحد۰', 'سن بنا۰ سال']) {
+      expect(host.textContent).toContain(text);
+    }
+    expect(host.querySelectorAll('time')).toHaveLength(2);
+    expect(host.querySelector('em, img, a[href^="tel:"]')).toBeNull();
+  });
+
+  it('shows zero rent values and empty contact fields without sale amounts', async () => {
+    fetcher.mockResolvedValue(response(wireDetail({ transaction_type: 'rent', deposit_amount: '0.00',
+      monthly_rent: '0.00', price_per_square_meter: null, total_price: null, owner_phone: '' })));
+    await render(undefined, path);
+    expect(host.textContent).toContain('ودیعه۰ تومان');
+    expect(host.textContent).toContain('اجاره ماهانه۰ تومان');
+    expect(host.textContent).toContain('تلفن مالکثبت نشده');
+    expect(host.textContent).not.toContain('قیمت کل');
+  });
+
+  it('never sends an invalid route to the API', async () => {
+    await render(undefined, '/files/not-a-uuid');
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(host.querySelector('[role=alert]')?.textContent).toContain('شناسه');
+  });
+
+  it.each([401, 403, 404])('withholds contacts for HTTP %s and bounds session checks', async status => {
+    fetcher.mockResolvedValue(response(wireDetail(), status));
+    await render(undefined, path);
+    expect(fetcher).toHaveBeenCalledTimes(status === 401 ? 2 : 1);
+    expect(host.querySelector('[role=alert]')?.textContent).toContain(
+      status === 401 ? 'نشست' : status === 403 ? 'اجازه' : 'در دسترس نیست');
+    expect(host.textContent).not.toContain('مالک آزمایشی');
+  });
+
+  it('retries network, server and malformed responses only on request', async () => {
+    fetcher.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(response({}, 500))
+      .mockResolvedValueOnce(response(wireDetail({ id: secondId }))).mockResolvedValue(response(wireDetail()));
+    await render(undefined, path);
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      expect(fetcher).toHaveBeenCalledTimes(attempt);
+      expect(host.querySelector('[role=alert]')).not.toBeNull();
+      expect(host.textContent).not.toContain('مالک آزمایشی');
+      await click('تلاش دوباره');
+    }
+    expect(host.textContent).toContain('مالک آزمایشی');
+  });
+
+  it('aborts on record changes and ignores late responses', async () => {
+    const old = deferred<Response>();
+    fetcher.mockReturnValueOnce(old.promise).mockResolvedValue(response(wireDetail({ id: secondId, owner_name: 'تازه' })));
+    await render(undefined, path);
+    expect(host.querySelector('[role=status]')?.textContent).toContain('در حال دریافت');
+    const signal = fetcher.mock.calls[0][1].signal as AbortSignal;
+    await act(async () => { await navigate(`/files/${secondId}`); });
+    expect(signal.aborted).toBe(true);
+    await act(async () => old.resolve(response(wireDetail())));
+    expect(host.textContent).toContain('تازه');
+    expect(host.textContent).not.toContain('مالک آزمایشی');
+  });
+
+  it.each(['same', 'workspace', 'identity', 'logout', 'cross-tab'])('clears private details on %s revalidation', async mode => {
+    const api = fakeApi();
+    fetcher.mockResolvedValueOnce(response(wireDetail())).mockResolvedValue(
+      mode === 'same' ? response(wireDetail({ owner_name: 'تازه' })) : response({}, 404));
+    const store = await render(new AuthStore(api), path);
+    expect(host.textContent).toContain('مالک آزمایشی');
+    const pending = deferred<typeof testUser>();
+    vi.mocked(api.me).mockReturnValueOnce(pending.promise);
+    await act(async () => { void store.check('foreground'); });
+    expect(host.textContent).not.toContain('مالک آزمایشی');
+    await act(async () => {
+      if (mode === 'logout') await store.logout();
+      if (mode === 'cross-tab') store.receive('signed-out');
+      pending.resolve({ ...testUser, id: mode === 'identity' ? 'other' : testUser.id,
+        workspace_id: mode === 'workspace' ? 'other' : testUser.workspace_id });
+    });
+    expect(host.textContent).not.toContain('مالک آزمایشی');
+    if (mode === 'logout' || mode === 'cross-tab') {
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      expect(host.querySelector('form')).not.toBeNull();
+    } else {
+      expect(fetcher).toHaveBeenCalledTimes(2);
+      expect(host.textContent).toContain(mode === 'same' ? 'تازه' : 'در دسترس نیست');
+    }
   });
 });

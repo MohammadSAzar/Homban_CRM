@@ -45,9 +45,11 @@
 .files-cards { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:minmax(0,1fr); gap:.65rem; }
 .files-cards article { padding:.8rem; overflow-wrap:anywhere; height:100%; }
 .files-cards h2 { font-size:1rem; margin:.45rem 0; }
-.file-identity { display:flex; flex-direction:column; min-width:0; gap:.15rem; overflow-wrap:anywhere; }
+.file-identity { display:flex; flex-direction:column; justify-content:center; min-width:0; min-height:44px; gap:.15rem; overflow-wrap:anywhere; text-decoration:none; }
+.file-identity:hover .file-location bdi, .file-identity:focus-visible .file-location bdi { text-decoration:underline; }
 .file-code { order:1; align-self:flex-start; max-width:100%; color:var(--muted); font-size:.76rem; font-weight:400; font-variant-numeric:tabular-nums; }
-.file-location { display:flex; gap:.3em; line-height:1.55; font-weight:700; }
+.file-location { display:flex; align-items:center; gap:.3em; line-height:1.55; font-weight:700; }
+.file-location .icon { width:1rem; height:1rem; color:var(--green); }
 .file-location bdi { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 .files-badges, .card-meta { flex-wrap:wrap; gap:.4rem; }
 .badge {

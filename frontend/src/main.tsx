@@ -48,7 +48,8 @@ function Home() {
 function App() {
   const { user, store } = useAuth();
   const location = useLocation();
-  const title = [...destinations, ...quickActions].find(item => item.path === location.pathname)?.label ?? 'همبان';
+  const title = /^\/files\/[^/]+\/?$/.test(location.pathname) ? 'جزئیات فایل' :
+    [...destinations, ...quickActions].find(item => item.path === location.pathname)?.label ?? 'همبان';
   const main = useRef<HTMLElement>(null);
   const menu = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
@@ -74,7 +75,7 @@ function App() {
       <main id="content" ref={main} tabIndex={-1}><Routes>
         <Route path="/" element={<Navigate replace to={initialDestination(window.matchMedia('(min-width: 64rem)').matches)}/>}/>
         <Route path="/home" element={<Home/>}/>
-        <Route path="/files" element={<FilesPage/>}/>
+        <Route path="/files/:fileId?" element={<FilesPage/>}/>
         {destinations.filter(item => item.path !== '/home' && item.path !== '/files').map(item => <Route key={item.path} path={item.path} element={<Placeholder title={item.label}/>}/>)}
         {quickActions.map(item => <Route key={item.path} path={item.path} element={<Placeholder title={item.label}/>}/>)}
         <Route path="*" element={<section className="panel"><h1>صفحه پیدا نشد</h1><Link to="/">بازگشت به همبان</Link></section>}/>

@@ -1,11 +1,12 @@
 import { useEffect, type ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { destinations, quickActions } from '../navigation';
+import { destinations, isFileId, quickActions } from '../navigation';
 import { useAuth } from './AuthProvider';
 import { Login } from './Login';
 import { sessionScope } from './store';
 
 export function safeReturnPath(value: unknown): string {
+  if (typeof value === 'string' && value.startsWith('/files/') && isFileId(value.slice(7))) return value;
   return typeof value === 'string' && [...destinations, ...quickActions].some(item => item.path === value) ? value : '/';
 }
 

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fetchFiles, FilesError, filesUrl, initialQuery, parseFilePage } from './api';
-import { response, wireFile, wirePage } from './testHelpers';
+import { fetchFileDetail, fetchFiles, FilesError, filesUrl, initialQuery, parseFileDetail, parseFilePage } from './api';
+import { response, wireDetail, wireFile, wirePage } from './testHelpers';
 import { formatDecimal, formatMoney } from './format';
 
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
@@ -66,6 +66,29 @@ describe('canonical Files read contract', () => {
     expect(active.aborted).toBe(true);
     await secondAssertion;
   });
+});
+describe('canonical detail projection', () => {
+  const id = wireFile().id;
+  it('only fetches a valid UUID and excludes image references', async () => {
+    const fetcher = vi.fn().mockResolvedValue(response(wireDetail()));
+    vi.stubGlobal('fetch', fetcher);
+    const signal = new AbortController().signal;
+    await expect(fetchFileDetail('../other', signal)).rejects.toMatchObject({ status: 400 });
+    const detail = await fetchFileDetail(id, signal);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(fetcher).toHaveBeenCalledWith(`/api/v1/property-files/${id}/`, expect.objectContaining({
+      method: 'GET', credentials: 'same-origin', mode: 'same-origin', cache: 'no-store', redirect: 'error',
+    }));
+    expect(detail.total_price).toBe('999999999999999999.99');
+    expect(JSON.stringify(detail)).not.toContain('PRIVATE-IMAGE');
+  });
+  it.each([{ id: '00000000-0000-4000-8000-000000000002' }, { id: 'invalid' }, { parking: 0 },
+    { source: 'other' }, { building_age: -1 }, { address: null }, { owner_phone: 0 },
+    { valuable_reasons: [{}] }, { updated_at: 'invalid' }, { price_per_square_meter: null },
+    { deposit_amount: '0.00' }, { transaction_type: 'rent' }, { area: '0.00' }])(
+    'rejects invalid detail %o', change => {
+      expect(() => parseFileDetail(wireDetail(change), id)).toThrow(FilesError);
+    });
 });
 describe('exact Persian decimal presentation', () => {
   it('does not lose precision or confuse zero with missing values', () => {

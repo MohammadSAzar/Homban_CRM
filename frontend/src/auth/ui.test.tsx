@@ -108,7 +108,10 @@ describe('login and route boundary', () => {
 
   it('only accepts existing local advisor return routes', () => {
     expect(safeReturnPath('/files')).toBe('/files');
-    for (const path of ['https://foreign.example', '//foreign.example', '/admin/', '/login', null]) {
+    const detail = '/files/00000000-0000-4000-8000-000000000001';
+    expect(safeReturnPath(detail)).toBe(detail);
+    for (const path of ['https://foreign.example', '//foreign.example', '/admin/', '/login', null,
+      '/files/bad', detail + '/edit', detail + '?redirect=/', detail + '#fragment', detail + '%2F']) {
       expect(safeReturnPath(path)).toBe('/');
     }
   });

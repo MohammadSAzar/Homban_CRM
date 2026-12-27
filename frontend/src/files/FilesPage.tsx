@@ -1,7 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState, type Dispatch, type SetStateAction } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { FileDetailPage } from './FileDetailPage';
+import { useFileRequest } from './useFileRequest';
 import { Icon } from '../Icon';
 import { useAuth } from '../auth/AuthProvider';
-import { fetchFiles, FilesError, initialQuery, statusLabels, transactionLabels, type FilePage, type FileQuery, type FileSummary } from './api';
+import { fetchFiles, initialQuery, statusLabels, transactionLabels, type FileQuery, type FileSummary } from './api';
 import { formatDecimal, formatMoney, persianDigits } from './format';
 
 function Price({ file }: { file: FileSummary }) {
@@ -12,14 +15,14 @@ function Price({ file }: { file: FileSummary }) {
   </div>;
 }
 
-// TODO(F0.4): Review or remove this temporary character limit and check full-name access when Property File Detail ships.
-const TEMPORARY_LOCATION_NAME_LIMIT = 14;
+// Keep compact list labels. Full names are available here and on the detail page.
+const LIST_LOCATION_NAME_LIMIT = 14;
 
 function LocationName({ name }: { name: string }) {
   const characters = Array.from(name);
-  if (characters.length <= TEMPORARY_LOCATION_NAME_LIMIT) return <bdi title={name}>{name}</bdi>;
+  if (characters.length <= LIST_LOCATION_NAME_LIMIT) return <bdi title={name}>{name}</bdi>;
 
-  const end = TEMPORARY_LOCATION_NAME_LIMIT - 1;
+  const end = LIST_LOCATION_NAME_LIMIT - 1;
   const prefix = characters.slice(0, end).join('');
   const wholeWords = /\s/.test(characters[end]) ? prefix : prefix.replace(/\s+\S*$/, '');
   return <>
@@ -30,12 +33,13 @@ function LocationName({ name }: { name: string }) {
 
 function FileIdentity({ file }: { file: FileSummary }) {
   const region = file.region_name ?? 'منطقه نامشخص';
-  return <span className="file-identity">
+  return <Link className="file-identity" to={`/files/${file.id}`}>
+    <span className="visually-hidden">مشاهده جزئیات فایل </span>
     <bdi className="file-code" dir="ltr">{file.code}</bdi>
     <span className="file-location">
-      <LocationName name={file.city_name}/> / <LocationName name={region}/>
+      <LocationName name={file.city_name}/> / <LocationName name={region}/><Icon name="next"/>
     </span>
-  </span>;
+  </Link>;
 }
 
 function Transaction({ file }: { file: FileSummary }) {
@@ -81,39 +85,18 @@ function errorMessage(status: number) {
   if (status === 502) return 'پاسخ فایل‌ها قابل نمایش نیست. دوباره تلاش کنید.';
   return 'دریافت فایل‌ها انجام نشد. ارتباط را بررسی و دوباره تلاش کنید.';
 }
-type Result = { query: FileQuery; revision: number } & ({ kind: 'ready'; page: FilePage } | { kind: 'error'; status: number });
-
 export function FilesPage() {
-  const { store, status, user } = useAuth();
+  const { fileId } = useParams();
+  const { status, user } = useAuth();
   const [query, setQuery] = useState<FileQuery>({ ...initialQuery });
-  const [revision, setRevision] = useState(0);
-  const [result, setResult] = useState<Result | null>(null);
-  const generation = useRef(0);
-  useEffect(() => {
-    // Keep only the query through a foreground check. Reload rows under fresh authorization.
-    if (status !== 'authenticated' || !user) {
-      setResult(null);
-      return;
-    }
-    const version = ++generation.current;
-    const controller = new AbortController();
-    const current = () => !controller.signal.aborted && generation.current === version &&
-      store.getSnapshot().status === 'authenticated' && store.getSnapshot().user === user;
-    // Cancel immediately on an auth transition, rather than waiting for React cleanup.
-    const unsubscribe = store.subscribe(() => { if (!current()) controller.abort(); });
-    void fetchFiles(query, controller.signal).then(page => {
-      if (current()) setResult({ kind: 'ready', query, revision, page });
-    }).catch(error => {
-      if (!current()) return;
-      const status = error instanceof FilesError ? error.status : 0;
-      setResult({ kind: 'error', query, revision, status });
-      if (status === 401) void store.checkAfterUnauthorized();
-    });
-    return () => { ++generation.current; controller.abort(); unsubscribe(); };
-  }, [query, revision, store, status, user]);
   if (status !== 'authenticated' || !user) return null;
-  // Never render results belonging to a previous request while its replacement starts.
-  const visible = result?.query === query && result.revision === revision ? result : null;
+  return fileId === undefined ? <FileList query={query} setQuery={setQuery}/> :
+    <FileDetailPage key={fileId} fileId={fileId}/>;
+}
+
+function FileList({ query, setQuery }: { query: FileQuery; setQuery: Dispatch<SetStateAction<FileQuery>> }) {
+  const { store } = useAuth();
+  const { visible, retry } = useFileRequest(query, fetchFiles);
   const filtered = Boolean(query.transaction_type || query.status || query.is_valuable);
   function filter(key: 'transaction_type' | 'status' | 'is_valuable', value: string) {
     setQuery(previous => ({ ...previous, [key]: value, page: 1 }));
@@ -122,7 +105,7 @@ export function FilesPage() {
     <h1 id="files-heading" className="visually-hidden">فایل‌ها</h1>
     <div className="files-summary">
       <p role="status"><Icon name="folder"/>{!visible ? 'در حال دریافت فایل‌ها…' :
-        visible.kind === 'ready' ? `${persianDigits(String(visible.page.count))} فایل مطابق فیلترها` : 'فایل‌ها'}</p>
+        visible.kind === 'ready' ? `${persianDigits(String(visible.data.count))} فایل مطابق فیلترها` : 'فایل‌ها'}</p>
       <span><Icon name="order"/>جدیدترین ابتدا</span>
     </div>
     <div className="files-filters" role="group" aria-label="فیلتر فایل‌ها">
@@ -133,7 +116,7 @@ export function FilesPage() {
       <label htmlFor="files-valuable">ارزشمندی<select id="files-valuable" value={query.is_valuable} onChange={event => filter('is_valuable', event.target.value)}>
         <option value="">همه</option><option value="true">ارزشمند</option><option value="false">بدون نشان ارزشمندی</option></select></label>
       <button className="secondary-button" onClick={() => setQuery({ ...initialQuery })}><Icon name="clear"/>پاک کردن فیلترها</button>
-      <button className="primary-button" disabled={!visible} onClick={() => setRevision(value => value + 1)}><Icon name="refresh"/>تازه‌سازی</button>
+      <button className="primary-button" disabled={!visible} onClick={() => retry()}><Icon name="refresh"/>تازه‌سازی</button>
     </div>
     {!visible && <div className="files-loading" aria-hidden="true"/>}
     {visible?.kind === 'error' && <div className="panel files-message"><p role="alert">{errorMessage(visible.status)}</p>
@@ -141,15 +124,15 @@ export function FilesPage() {
         if (visible.status === 404) setQuery(previous => ({ ...previous, page: 1 }));
         else if (visible.status === 400) setQuery({ ...initialQuery });
         else if (visible.status === 401) void store.check();
-        else setRevision(value => value + 1);
+        else retry();
       }}>{visible.status === 404 ? 'بازگشت به صفحه اول' : visible.status === 400 ? 'پاک کردن فیلترها' : visible.status === 401 ? 'بررسی دوباره نشست' : 'تلاش دوباره'}</button>}
     </div>}
     {visible?.kind === 'ready' && <>
-      {visible.page.results.length ? <Results files={visible.page.results}/> : <p className="panel files-message">{filtered ? 'فایلی با این فیلترها پیدا نشد.' : 'هنوز فایلی برای نمایش در محدوده دسترسی شما وجود ندارد.'}</p>}
+      {visible.data.results.length ? <Results files={visible.data.results}/> : <p className="panel files-message">{filtered ? 'فایلی با این فیلترها پیدا نشد.' : 'هنوز فایلی برای نمایش در محدوده دسترسی شما وجود ندارد.'}</p>}
       <nav className="files-pagination" aria-label="صفحه‌بندی فایل‌ها">
-        <button className="secondary-button" disabled={query.page <= 1 || !visible.page.hasPrevious} onClick={() => setQuery(previous => ({ ...previous, page: previous.page - 1 }))}><Icon name="previous"/>قبلی</button>
+        <button className="secondary-button" disabled={query.page <= 1 || !visible.data.hasPrevious} onClick={() => setQuery(previous => ({ ...previous, page: previous.page - 1 }))}><Icon name="previous"/>قبلی</button>
         <span>صفحه {persianDigits(String(query.page))}<small>حداکثر ۵۰ فایل در صفحه</small></span>
-        <button className="secondary-button" disabled={!visible.page.hasNext} onClick={() => setQuery(previous => ({ ...previous, page: previous.page + 1 }))}>بعدی<Icon name="next"/></button>
+        <button className="secondary-button" disabled={!visible.data.hasNext} onClick={() => setQuery(previous => ({ ...previous, page: previous.page + 1 }))}>بعدی<Icon name="next"/></button>
       </nav>
     </>}
   </section>;
