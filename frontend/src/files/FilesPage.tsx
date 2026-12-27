@@ -1,29 +1,75 @@
 import { useEffect, useRef, useState } from 'react';
+import { Icon } from '../Icon';
 import { useAuth } from '../auth/AuthProvider';
 import { fetchFiles, FilesError, initialQuery, statusLabels, transactionLabels, type FilePage, type FileQuery, type FileSummary } from './api';
 import { formatDecimal, formatMoney, persianDigits } from './format';
 
 function Price({ file }: { file: FileSummary }) {
-  return file.transaction_type === 'sale' ? <span>{formatMoney(file.total_price)}</span> :
-    <><span>ودیعه: {formatMoney(file.deposit_amount)}</span><br/><span>اجاره ماهانه: {formatMoney(file.monthly_rent)}</span></>;
+  return <div className="file-price">{file.transaction_type === 'sale' ?
+    <bdi>{formatMoney(file.total_price)}</bdi> :
+    <><span>ودیعه: <bdi>{formatMoney(file.deposit_amount)}</bdi></span>
+      <span>اجاره ماهانه: <bdi>{formatMoney(file.monthly_rent)}</bdi></span></>}
+  </div>;
 }
-function Location({ file }: { file: FileSummary }) { return <>{file.city_name} / {file.region_name ?? 'منطقه نامشخص'}</>; }
-function Status({ file }: { file: FileSummary }) { return <><span className="badge">{statusLabels[file.status]}</span>{file.is_valuable && <span className="badge">ارزشمند</span>}</>; }
+
+// TODO(F0.4): Review or remove this temporary character limit and check full-name access when Property File Detail ships.
+const TEMPORARY_LOCATION_NAME_LIMIT = 14;
+
+function LocationName({ name }: { name: string }) {
+  const characters = Array.from(name);
+  if (characters.length <= TEMPORARY_LOCATION_NAME_LIMIT) return <bdi title={name}>{name}</bdi>;
+
+  const end = TEMPORARY_LOCATION_NAME_LIMIT - 1;
+  const prefix = characters.slice(0, end).join('');
+  const wholeWords = /\s/.test(characters[end]) ? prefix : prefix.replace(/\s+\S*$/, '');
+  return <>
+    <bdi title={name} aria-hidden="true">{wholeWords.trimEnd() || prefix}…</bdi>
+    <span className="visually-hidden" dir="auto">{name}</span>
+  </>;
+}
+
+function FileIdentity({ file }: { file: FileSummary }) {
+  const region = file.region_name ?? 'منطقه نامشخص';
+  return <span className="file-identity">
+    <bdi className="file-code" dir="ltr">{file.code}</bdi>
+    <span className="file-location">
+      <LocationName name={file.city_name}/> / <LocationName name={region}/>
+    </span>
+  </span>;
+}
+
+function Transaction({ file }: { file: FileSummary }) {
+  return <span className="badge transaction">{transactionLabels[file.transaction_type]}</span>;
+}
+
+function Status({ file }: { file: FileSummary }) {
+  return <div className="files-badges">
+    <span className={`badge status-${file.status}`}>{statusLabels[file.status]}</span>
+    {file.is_valuable && <span className="badge valuable"><Icon name="star"/>ارزشمند</span>}
+  </div>;
+}
+
 function Results({ files }: { files: FileSummary[] }) {
   return <>
     <div className="files-table"><table><caption className="visually-hidden">فایل‌های قابل دسترسی</caption>
-      <thead><tr>{['کد فایل', 'نوع معامله', 'وضعیت', 'شهر / منطقه', 'مساحت (متر مربع)', 'خواب', 'مبلغ (تومان)', 'مشاور مسئول'].map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead>
-      <tbody>{files.map(file => <tr key={file.id}><th scope="row"><bdi dir="ltr">{file.code}</bdi></th>
-        <td>{transactionLabels[file.transaction_type]}</td><td><Status file={file}/></td><td><Location file={file}/></td>
-        <td>{formatDecimal(file.area)}</td><td>{persianDigits(String(file.bedrooms))}</td><td><Price file={file}/></td><td>{file.assignee}</td></tr>)}</tbody>
+      <thead><tr>{['شهر، منطقه و کد فایل', 'نوع معامله', 'مساحت (متر مربع)', 'خواب', 'مبلغ (تومان)', 'مشاور مسئول', 'وضعیت'].map(label =>
+        <th scope="col" key={label}>{label}</th>)}</tr></thead>
+      <tbody>{files.map(file => <tr key={file.id}>
+        <th scope="row"><div className="file-heading"><span className="file-symbol"><Icon name="building"/></span><FileIdentity file={file}/></div></th>
+        <td><Transaction file={file}/></td>
+        <td>{formatDecimal(file.area)}</td><td>{persianDigits(String(file.bedrooms))}</td>
+        <td><Price file={file}/></td><td><bdi>{file.assignee}</bdi></td><td><Status file={file}/></td>
+      </tr>)}</tbody>
     </table></div>
     <ul className="files-cards" aria-label="فایل‌های قابل دسترسی">{files.map(file => <li key={file.id}>
-      <article><h2><bdi dir="ltr">{file.code}</bdi> · {transactionLabels[file.transaction_type]}</h2><div className="files-badges"><Status file={file}/></div>
-        <dl><div><dt>شهر / منطقه</dt><dd><Location file={file}/></dd></div>
-          <div><dt>مساحت</dt><dd>{formatDecimal(file.area)} متر مربع</dd></div>
-          <div><dt>خواب</dt><dd>{persianDigits(String(file.bedrooms))}</dd></div>
-          <div><dt>مبلغ</dt><dd><Price file={file}/></dd></div>
-          <div><dt>مشاور مسئول</dt><dd>{file.assignee}</dd></div></dl>
+      <article>
+        <div className="card-flags"><Transaction file={file}/><Status file={file}/></div>
+        <h2><FileIdentity file={file}/></h2>
+        <div className="card-meta">
+          <span>{formatDecimal(file.area)} متر مربع</span><span>{persianDigits(String(file.bedrooms))} خواب</span>
+          <span><Icon name="user"/><span className="visually-hidden">مشاور مسئول: </span><bdi>{file.assignee}</bdi></span>
+        </div>
+        <Price file={file}/>
       </article></li>)}</ul>
   </>;
 }
@@ -72,8 +118,13 @@ export function FilesPage() {
   function filter(key: 'transaction_type' | 'status' | 'is_valuable', value: string) {
     setQuery(previous => ({ ...previous, [key]: value, page: 1 }));
   }
-  return <section className="panel files-page" aria-labelledby="files-heading">
-    <h1 id="files-heading">فایل‌ها</h1><p>فایل‌های قابل دسترسی شما؛ جدیدترین فایل‌ها ابتدا نمایش داده می‌شوند.</p>
+  return <section className="files-page" aria-labelledby="files-heading">
+    <h1 id="files-heading" className="visually-hidden">فایل‌ها</h1>
+    <div className="files-summary">
+      <p role="status"><Icon name="folder"/>{!visible ? 'در حال دریافت فایل‌ها…' :
+        visible.kind === 'ready' ? `${persianDigits(String(visible.page.count))} فایل مطابق فیلترها` : 'فایل‌ها'}</p>
+      <span><Icon name="order"/>جدیدترین ابتدا</span>
+    </div>
     <div className="files-filters" role="group" aria-label="فیلتر فایل‌ها">
       <label htmlFor="files-transaction">نوع معامله<select id="files-transaction" value={query.transaction_type} onChange={event => filter('transaction_type', event.target.value)}>
         <option value="">همه</option>{Object.entries(transactionLabels).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label>
@@ -81,11 +132,11 @@ export function FilesPage() {
         <option value="">همه وضعیت‌ها</option>{Object.entries(statusLabels).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label>
       <label htmlFor="files-valuable">ارزشمندی<select id="files-valuable" value={query.is_valuable} onChange={event => filter('is_valuable', event.target.value)}>
         <option value="">همه</option><option value="true">ارزشمند</option><option value="false">بدون نشان ارزشمندی</option></select></label>
-      <button className="secondary-button" onClick={() => setQuery({ ...initialQuery })}>پاک کردن فیلترها</button>
-      <button className="secondary-button" disabled={!visible} onClick={() => setRevision(value => value + 1)}>تازه‌سازی</button>
+      <button className="secondary-button" onClick={() => setQuery({ ...initialQuery })}><Icon name="clear"/>پاک کردن فیلترها</button>
+      <button className="primary-button" disabled={!visible} onClick={() => setRevision(value => value + 1)}><Icon name="refresh"/>تازه‌سازی</button>
     </div>
-    {!visible && <p role="status">در حال دریافت فایل‌ها…</p>}
-    {visible?.kind === 'error' && <div><p role="alert">{errorMessage(visible.status)}</p>
+    {!visible && <div className="files-loading" aria-hidden="true"/>}
+    {visible?.kind === 'error' && <div className="panel files-message"><p role="alert">{errorMessage(visible.status)}</p>
       {visible.status !== 403 && <button className="secondary-button" onClick={() => {
         if (visible.status === 404) setQuery(previous => ({ ...previous, page: 1 }));
         else if (visible.status === 400) setQuery({ ...initialQuery });
@@ -94,12 +145,11 @@ export function FilesPage() {
       }}>{visible.status === 404 ? 'بازگشت به صفحه اول' : visible.status === 400 ? 'پاک کردن فیلترها' : visible.status === 401 ? 'بررسی دوباره نشست' : 'تلاش دوباره'}</button>}
     </div>}
     {visible?.kind === 'ready' && <>
-      <p role="status">{persianDigits(String(visible.page.count))} فایل مطابق فیلترها</p>
-      {visible.page.results.length ? <Results files={visible.page.results}/> : <p>{filtered ? 'فایلی با این فیلترها پیدا نشد.' : 'هنوز فایلی برای نمایش در محدوده دسترسی شما وجود ندارد.'}</p>}
+      {visible.page.results.length ? <Results files={visible.page.results}/> : <p className="panel files-message">{filtered ? 'فایلی با این فیلترها پیدا نشد.' : 'هنوز فایلی برای نمایش در محدوده دسترسی شما وجود ندارد.'}</p>}
       <nav className="files-pagination" aria-label="صفحه‌بندی فایل‌ها">
-        <button className="secondary-button" disabled={query.page <= 1 || !visible.page.hasPrevious} onClick={() => setQuery(previous => ({ ...previous, page: previous.page - 1 }))}>قبلی</button>
-        <span>صفحه {persianDigits(String(query.page))} · حداکثر ۵۰ فایل در صفحه</span>
-        <button className="secondary-button" disabled={!visible.page.hasNext} onClick={() => setQuery(previous => ({ ...previous, page: previous.page + 1 }))}>بعدی</button>
+        <button className="secondary-button" disabled={query.page <= 1 || !visible.page.hasPrevious} onClick={() => setQuery(previous => ({ ...previous, page: previous.page - 1 }))}><Icon name="previous"/>قبلی</button>
+        <span>صفحه {persianDigits(String(query.page))}<small>حداکثر ۵۰ فایل در صفحه</small></span>
+        <button className="secondary-button" disabled={!visible.page.hasNext} onClick={() => setQuery(previous => ({ ...previous, page: previous.page + 1 }))}>بعدی<Icon name="next"/></button>
       </nav>
     </>}
   </section>;

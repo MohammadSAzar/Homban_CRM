@@ -117,12 +117,26 @@ describe('authenticated responsive Files screen', () => {
   });
 
   it('loads one scoped list and supplies semantic table and card presentations without private fields or actions', async () => {
-    fetcher.mockResolvedValue(response(wirePage([wireFile({ owner_phone: 'PRIVATE', address: 'PRIVATE', description: 'PRIVATE' })])));
+    const city = 'شهر آزمایشی با نام بسیار طولانی برای نمایش در فهرست';
+    const region = 'Region-1234567890-XYZ';
+    fetcher.mockResolvedValue(response(wirePage([wireFile({
+      city_name: city, region_name: region, owner_phone: 'PRIVATE', address: 'PRIVATE', description: 'PRIVATE',
+    })])));
     await render();
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect(host.querySelector('table caption')?.textContent).toBe('فایل‌های قابل دسترسی');
     expect(host.querySelector('.files-cards article h2')?.textContent).toContain('PF-TEST');
     expect(host.querySelector('th[scope="row"] bdi')?.getAttribute('dir')).toBe('ltr');
+    expect(host.querySelector('.files-cards h2 bdi')?.getAttribute('dir')).toBe('ltr');
+    expect(host.querySelector('.files-cards .file-location')?.textContent)
+      .toBe(host.querySelector('th[scope="row"] .file-location')?.textContent);
+    for (const layout of ['.files-cards', '.files-table']) {
+      const location = host.querySelector(layout + ' .file-location')!;
+      const names = location.querySelectorAll('bdi[aria-hidden="true"]');
+      expect(Array.from(names, name => name.textContent)).toEqual(['شهر آزمایشی…', 'Region-123456…']);
+      expect(Array.from(names, name => name.getAttribute('title'))).toEqual([city, region]);
+      expect(Array.from(location.querySelectorAll('.visually-hidden'), name => name.textContent)).toEqual([city, region]);
+    }
     expect(host.textContent).not.toContain('PRIVATE');
     expect(host.querySelector('a')).toBeNull();
     expect(host.querySelector('input')).toBeNull();
@@ -136,6 +150,10 @@ describe('authenticated responsive Files screen', () => {
     expect(host.querySelector('.files-cards')?.textContent).toContain('اجاره ماهانه: ۰ تومان');
     expect(host.querySelector('.files-cards')?.textContent).toContain('منطقه نامشخص');
     expect(host.querySelector('.files-badges')?.textContent).toContain('بایگانی‌شده');
+    for (const layout of ['.files-cards', '.files-table']) {
+      expect(host.querySelector(layout + ' .valuable')?.textContent).toBe('ارزشمند');
+      expect(host.querySelector(layout + ' .file-price')?.textContent).toContain('اجاره ماهانه: ۰ تومان');
+    }
   });
   it('uses server count and local page construction; every filter and reset returns to page one', async () => {
     fetcher.mockResolvedValue(response(wirePage([wireFile()], { count: 51, next: 'https://foreign.invalid/' })));

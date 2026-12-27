@@ -5,11 +5,27 @@ import { destinations, initialDestination, quickActions } from './navigation';
 import { AuthProvider, useAuth } from './auth/AuthProvider';
 import { AuthBoundary } from './auth/AuthBoundary';
 import { FilesPage } from './files/FilesPage';
+import { Icon } from './Icon';
 import './styles.css';
+import './files/files.css';
+
+const routeIcons = {
+  '/home': 'home', '/files': 'folder', '/customers': 'people', '/map': 'pin', '/chat': 'chat',
+  '/add/file': 'building', '/add/customer': 'user', '/add/task': 'task',
+} as const;
+
+function Brand() {
+  return <Link className="brand" to="/" aria-label="همبان">
+    <svg viewBox="0 0 36 32" width="36" height="32" aria-hidden="true">
+      <path fill="currentColor" d="M1 25V14L18 1l17 13v11l-5-3v-6L18 7 6 16v6Z"/>
+      <path fill="currentColor" d="m18 14 2.5 5.2 5.8.8-4.2 4.1 1 5.8-5.1-2.7-5.1 2.7 1-5.8L9.7 20l5.8-.8Z"/>
+    </svg><span>همبان</span>
+  </Link>;
+}
 
 function Navigation({ label, className }: { label: string; className: string }) {
   return <nav aria-label={label} className={className}>{destinations.map(item =>
-    <NavLink key={item.path} to={item.path}>{item.label}</NavLink>)}</nav>;
+    <NavLink key={item.path} to={item.path}><Icon name={routeIcons[item.path]}/>{item.label}</NavLink>)}</nav>;
 }
 function Placeholder({ title }: { title: string }) {
   return <section className="panel"><span className="badge">در دست آماده‌سازی</span>
@@ -17,34 +33,44 @@ function Placeholder({ title }: { title: string }) {
     <Link to="/home">بازگشت به خانه</Link></section>;
 }
 function Home() {
-  return <section className="panel"><span className="badge">فضای مشاور</span><h1>امروز از کجا شروع کنیم؟</h1>
-    <p>مسیرهای اصلی کار شما، در یک نگاه.</p><div className="actions">{quickActions.map(action =>
-      <Link className="action" key={action.path} to={action.path}>{action.label}<small>به‌زودی</small></Link>)}</div>
-    <p className="notice">مشاهده فهرست فایل‌ها فعال است؛ مسیرهای ثبت اطلاعات هنوز آماده نیستند.</p></section>;
+  const { user } = useAuth();
+  return <section className="home-page">
+    <div className="welcome"><span>فضای مشاور</span>
+      <h1>سلام، <bdi>{user?.first_name || user?.username}</bdi></h1>
+      <Link to="/files"><Icon name="folder"/>مشاهده فایل‌ها<Icon name="next"/></Link>
+    </div>
+    <div className="panel"><h2>دسترسی سریع</h2><div className="actions">{quickActions.map(action =>
+      <Link className="action" key={action.path} to={action.path}><Icon name={routeIcons[action.path]}/>
+        {action.label}<small>به‌زودی</small></Link>)}</div>
+    </div>
+  </section>;
 }
 function App() {
   const { user, store } = useAuth();
   const location = useLocation();
+  const title = [...destinations, ...quickActions].find(item => item.path === location.pathname)?.label ?? 'همبان';
   const main = useRef<HTMLElement>(null);
   const menu = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     if (menu.current) menu.current.open = false;
     main.current?.focus();
-    document.title = `${[...destinations, ...quickActions].find(item => item.path === location.pathname)?.label ?? 'همبان'} | همبان`;
-  }, [location.pathname]);
+    document.title = `${title} | همبان`;
+  }, [location.pathname, title]);
   return <><a className="skip" href="#content">رفتن به محتوای اصلی</a>
-    <aside className="sidebar"><strong className="brand">همبان</strong><p>فضای مشاور</p>
+    <aside className="sidebar"><Brand/><p>فضای مشاور</p>
       <Navigation label="ناوبری اصلی دسکتاپ" className="desktop-nav"/>
-      <small>فضای اختصاصی مدیران در مراحل بعد طراحی می‌شود.</small></aside>
-    <div className="workspace"><header><Link className="brand" to="/">همبان</Link>
-      <div className="session-identity"><strong>{[user?.first_name, user?.last_name].filter(Boolean).join(' ') || user?.username}</strong>
-        <span>{user?.workspace_name} · {user?.role_display}</span>
-        {user?.workspace_mode === null && <small>نوع مجموعه هنوز مشخص نشده است.</small>}</div>
-      <button type="button" className="secondary-button logout-button" onClick={() => void store.logout()}>خروج از حساب</button>
+    </aside>
+    <div className="workspace"><header className="app-header">
+      <Brand/><strong className="screen-title" aria-hidden="true">{title}</strong>
+      <div className="account"><span className="avatar"><Icon name="user"/></span>
+      <div className="session-identity"><strong><bdi>{[user?.first_name, user?.last_name].filter(Boolean).join(' ') || user?.username}</bdi></strong>
+        <span><bdi>{user?.workspace_name}</bdi> · {user?.role_display}</span>
+        {user?.workspace_mode === null && <small>نوع مجموعه هنوز مشخص نشده است.</small>}</div></div>
+      <button type="button" className="secondary-button logout-button" onClick={() => void store.logout()} title="خروج از حساب"><Icon name="exit"/><span>خروج از حساب</span></button>
       <details ref={menu} className="quick-add" onKeyDown={event => {
         if (event.key === 'Escape') { event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus(); }
-      }}><summary>＋ افزودن</summary><div className="quick-menu"><p>مسیرهای آینده ثبت اطلاعات</p>{quickActions.map(action =>
-        <Link key={action.path} to={action.path}>{action.label} <small>— به‌زودی</small></Link>)}</div></details></header>
+      }}><summary aria-label="افزودن"><Icon name="plus"/><span>افزودن</span></summary><div className="quick-menu"><p>مسیرهای آینده ثبت اطلاعات</p>{quickActions.map(action =>
+        <Link key={action.path} to={action.path}><Icon name={routeIcons[action.path]}/>{action.label} <small> به‌زودی</small></Link>)}</div></details></header>
       <main id="content" ref={main} tabIndex={-1}><Routes>
         <Route path="/" element={<Navigate replace to={initialDestination(window.matchMedia('(min-width: 64rem)').matches)}/>}/>
         <Route path="/home" element={<Home/>}/>
