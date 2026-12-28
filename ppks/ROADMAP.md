@@ -1,6 +1,6 @@
 # Lightweight roadmap
 
-Through F0.5 owner acceptance. Approval, implementation and verification are different states.
+Through F0.6 owner acceptance. Approval, implementation and verification are different states.
 
 | Phase | Current evidence level | Boundary |
 | --- | --- | --- |
@@ -17,9 +17,12 @@ Through F0.5 owner acceptance. Approval, implementation and verification are dif
 | F0.3-UI | Responsive navigation, palette and local Vazirmatn Variable accepted for functional development. | Final desktop and mobile fidelity target remains greater than 95%. Revisit list location truncation. |
 | F0.4 Property File Detail | Accepted on desktop and mobile. | Authorized private fields and preserved list query on return. |
 | F0.5 Property File Creation | Manual API creation and reusable form controls accepted on desktop and mobile. Both property form migrations applied. | See CURRENT_STATE.md for separate regression and browser results. |
-| **Next: F0.6 — Property File Editing** | Pending implementation. | Reuse F0.5 components, validation, authorization rules and backend contracts. Preserve unchanged historical values. |
+| F0.6-A — Property File Editing | Implemented and owner-accepted. Shared creation/editing form and authorized changed-only PATCH. | Existing backend and Matching policies remain authoritative. |
+| F0.6-B — Final Editing Refinements and Global UI Feedback Foundation | Implemented and owner-accepted. | Reusable form and transient feedback standards in UX-011 and UX-012. |
+| F0.6-B1 — Focused Monetary Input Display Refinement | Implemented and owner-accepted. | Whole amounts omit unnecessary fractional zeros on focus. See CURRENT_STATE.md for verification scopes. |
+| **Next: F0.7-A — PropertyFile Lifecycle Actions** | Focused domain, permission and API review only. | Distinguish status changes, archival, restoration and deletion. No implementation, hard deletion or new backend contract authorized. |
 | Eventual local seed cleanup | Decision and dependency-aware plan pending. | No automatic cleanup; preserve C2 and unrelated/modified data. |
-| Subsequent CRM screens and richer workflows | Future, subject to bounded approval and API verification. | Deletion, text search, discovered inbox, approval, Matching actions, calling and sharing remain separate. |
+| Subsequent CRM screens and richer workflows | Future, subject to bounded approval and API verification. | Gallery, deletion, text search, discovered-property inbox and approval, Matching actions, calling and sharing remain deferred. Persistent Notifications are separate from Toasts. |
 | Dedicated manager UX | Separate future design track. | Advisor shell/list is not manager-workflow completion. |
 | Production acceptance | Pending separately. | Deployment/security, recovery activation/monitoring, retention and workload/read-consistency requirements remain open. |
 

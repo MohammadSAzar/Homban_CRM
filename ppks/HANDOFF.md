@@ -1,10 +1,10 @@
 # Session handoff
 
 ## Exactly one next task
-**F0.6 — Property File Editing.** Reuse the accepted F0.5 components, validation, authorization rules and backend update contract. Preserve unchanged historical values, assignment scope, unsaved edits and submission safeguards. Keep the existing Files list and detail navigation intact.
+**F0.7-A — PropertyFile Lifecycle Actions.** Review the domain rules, permissions and existing API support for status changes, archival, restoration and deletion. Identify distinctions and unresolved decisions before implementation. This review grants no authority to implement lifecycle actions, perform hard deletion or introduce a backend contract.
 
 ## Accepted baseline
-- The owner accepted F0.3 pagination and tab-return state preservation, F0.3-UI, F0.4 authorized detail and F0.5 manual creation on desktop and mobile. Both property migrations through 0004 are applied. See CURRENT_STATE.md for verification scopes and DECISIONS.md for canonical semantics.
+- The owner accepted F0.3 through F0.6-B1, including editing and transient feedback. The owner reported `b2a337e` locally committed and unpushed. Property migrations through 0004 remain applied. See CURRENT_STATE.md for verification scopes and concurrency limits, and DECISIONS.md for canonical semantics and reusable UX standards.
 - The detail-response error no longer reproduced in owner testing. Its cause remains unknown. Final visual fidelity and the temporary list location limit remain future review items.
 
 ## Boundaries

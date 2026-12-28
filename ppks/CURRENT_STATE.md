@@ -1,10 +1,11 @@
 # Current state
 
-**F0.5 accepted.** The owner completed desktop and mobile acceptance through manual PropertyFile creation. F0.6 editing is next.
+**F0.6 accepted.** The owner accepted PropertyFile editing, shared UI feedback and the focused monetary display refinement locally. Production and security certification remain separate.
 
 ## Repository and evidence
 - Repository: HombanCRM.
-- Historical baseline: main at 5978f05, reported clean and eight commits ahead of origin/main after the 35c5cb7 acceptance sync and subsequent recovery update. The owner later reported 62fd059 before F0.5. No F0.5 HEAD or working-tree status is asserted.
+- Historical baseline: main at 5978f05, reported clean and eight commits ahead of origin/main after the 35c5cb7 acceptance sync and subsequent recovery update. The owner later reported 62fd059 before F0.5.
+- Owner-reported Git evidence follows application milestone `d706d10` and documentation milestone `9823ac5`. Commit `b2a337e` (`feat(frontend): add property file editing and global UI feedback`) changed 27 files with 1,095 insertions and 97 deletions. Before this documentation update, the owner reported a clean working tree and local `main` one commit ahead of `origin/main`, still unpushed.
 - No Git metadata, database or private operator manifests were inspected in this sync. Owner reports below are attributed evidence, not checks executed by Codex.
 - This milestone update changes PPKS documentation only.
 - Design approval, committed implementation, automated checks, browser observations and local database provisioning are distinct evidence levels.
@@ -23,6 +24,9 @@
 - **F0.3-UI** — Responsive desktop and mobile layouts use the approved navigation, emerald (#173F38), cream and gold palette and locally hosted Vazirmatn Variable 33.003.
 - **F0.4** — Responsive read-only detail at `/files/:fileId` displays full locations and authorized contact and private fields through `GET /api/v1/property-files/{uuid}/`. Returning restores the list query and fetches fresh authorized results.
 - **F0.5** — Desktop and mobile File quick-add open `/files/new`. The responsive manual form uses reusable inputs, scoped consultant lookup and authenticated `POST /api/v1/property-files/`. Confirmed creation opens detail. See DECISIONS.md for canonical values and form safety.
+- **F0.6-A** — Authorized editing at `/files/:fileId/edit` shares `PropertyFileForm.tsx` with creation. Authenticated `PATCH /api/v1/property-files/{uuid}/` sends only semantic changes and required dependent clears. Unchanged forms skip both CSRF acquisition and PATCH. UUID, code and registration source stay immutable. Exact decimals and unchanged historical values survive edits.
+- DOM-001 governs assignment and ENG-003 protects drafts and writes. Confirmed updates fetch fresh authorized detail. Loss of access, including after reassignment, clears protected data and allows safe return to Files with filters and pagination preserved. Existing canonical services retain Matching generation for material changes. F0.6 required no backend, model, migration or infrastructure changes.
+- **F0.6-B and F0.6-B1** — Accepted shared monetary presentation, validation timing and global operation feedback, including whole amounts without a focused decimal suffix. See UX-011 and UX-012. Files list layout and monetary display remain unchanged.
 
 Implementation references: frontend/src/main.tsx, navigation.ts, auth/, files/;
 apps/accounts/urls.py and browser_sessions.py; apps/properties/urls.py, views.py,
@@ -30,6 +34,16 @@ serializers.py, filters.py and policies.py. These are navigation references, not
 claim that code was re-audited during this documentation sync.
 
 ## Owner-reported verification (not rerun by Codex)
+### F0.6 verification by stage
+| Stage | Checks | Browser observations |
+| --- | --- | --- |
+| F0.6-A | Django system check PASS. Targeted PropertyFile API and Matching generation tests 167 passed. Complete frontend suite 251 passed across 13 files. TypeScript typecheck and production build PASS. | Owner identified UX refinements addressed in B. |
+| F0.6-B | Complete frontend suite 275 passed across 13 files. TypeScript typecheck and production build PASS. | Passed except for the focused monetary decimal suffix. |
+| F0.6-B1 | Targeted frontend suite 89 passed across 3 files. TypeScript typecheck PASS. Git diff checks reported LF/CRLF warnings only, no whitespace errors. | Final owner acceptance PASS after the suffix correction. |
+
+These runs overlap. No new complete frontend suite or production build was reported after B1.
+
+### F0.5
 - **F0.5 evidence** — F0.5-D broader backend regression **379 passed**. Final targeted backend regression **194 passed**. Final full frontend suite **214 passed**. These runs have distinct scopes and must not be added together.
 - Django check, migration consistency check, TypeScript typecheck and production build all passed. The owner successfully applied `properties.0003_property_form` followed by `properties.0004_property_categories`.
 - Final owner desktop and mobile browser acceptance **PASS**. The previously reported detail-response error was no longer reproducible. Its original root cause remains unconfirmed.
@@ -110,6 +124,7 @@ recovery, reset, purge, product code or schema changes occurred.
   readiness and Windows/Ubuntu security maintenance remain unverified.
 
 ## Open follow-ups
+- **Concurrent editing** — The backend has no version-based optimistic concurrency control. Changed-only PATCH reduces unrelated overwrites but cannot prevent concurrent edits to the same field from overwriting one another.
 - **Visual review** — The owner accepts the current foundation for functional development. Final acceptance still requires greater than 95% fidelity to the approved desktop and mobile mockups. Review the temporary 14-character City and Region display limit in list rows and cards. Full names remain accessible and appear in detail.
 - Dedicated F0.3-D infrastructure remains suspended under ENG-002. Preserve external artifacts. The six-file fingerprints are historical baselines. No later Matching result is inferred.
 - **OPEN — eventual demo cleanup decision:** retain current data pending an explicitly approved dependency-aware cleanup plan. Use private manifest identities and unchanged-state checks; never delete unrelated/subsequently modified records, C2 topology or protected derived records to force cleanup. No cleanup is authorized by this sync.
@@ -133,4 +148,4 @@ The owner reported manual mirror sync for 5978f05 on 2026-12-17. This update is 
 never accompany any Markdown mirror. No upload was attempted.
 
 ## Next task
-F0.6 — Property File Editing. Reuse the accepted F0.5 form components, validation, authorization rules and backend contracts.
+F0.7-A — PropertyFile Lifecycle Actions. Review domain distinctions, permissions and APIs only as scoped in HANDOFF.md.
