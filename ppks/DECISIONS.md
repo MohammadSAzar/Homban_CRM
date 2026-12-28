@@ -29,7 +29,32 @@ Implementation/check evidence is maintained in CURRENT_STATE.md.
 
 The earlier memory-only proposal was rejected by the owner as the target session
 strategy; it is superseded by AUTH-001 through AUTH-003. The initial next-step A2
-installation handoff is historical; current next work is the F0.3 planning task.
+installation handoff and F0.3 planning task are historical. See HANDOFF.md for current work.
+
+## Development strategy (2026-12-18)
+
+| ID | Status | Decision | Source | Impact |
+|---|---|---|---|---|
+| ENG-002 | APPROVED | Match controls to actual risk. Preserve quality, security, correctness and architecture while reusing local infrastructure and mutable synthetic fixtures. | Explicit owner decision, 2026-12-18 | Supersedes the dedicated F0.3-D environment requirement for Files pagination. Suspend provisioning, preserve reviewed artifacts and use the existing demo Workspace. See WORKFLOW.md for HEEP boundaries. |
+
+## PropertyFile decisions through F0.5
+
+| ID | Status | Decision | Source | Impact |
+|---|---|---|---|---|
+| DOM-001 | APPROVED | Consultants self-assign automatically without a selector. Range Managers may assign active consultants through active memberships in their managed Ranges. Agency Managers may assign active consultants within the Workspace. | Owner acceptance of F0.5-A1 | Use all pages of `GET /api/v1/property-files/eligible-consultants/`, including consultants with zero files. Recheck eligibility on write. Future ingestion must follow the same canonical policy without inferring access from file history or widening directory permissions. |
+| DOM-002 | APPROVED | Single `building_age` field. Null means unknown, -1 means never occupied, 0 means new construction and positive integers represent actual years. | Owner correction F0.5-D | Applied 0004 supersedes the separate `never_occupied` field introduced in 0003. Display -1 by category and normalize it to zero for Matching comparisons and scoring. Preserve weights. |
+| DOM-003 | APPROVED | Parking, storage, elevator and balcony each retain nullable presence. Only a present amenity may carry quantity. Null means unknown. New known choices are 1, 2, 3 or `over_3` (more than three, no exact count implied). | Owner acceptance F0.5-C/D | Preserve historical exact counts, including those above three, when unchanged. Clear incompatible quantities on presence changes and reject contradictory submissions. Matching uses presence only with unchanged weights. |
+| DOM-004 | APPROVED | Area is 20–20,000 m² inclusive with existing decimal precision. Known total floors are 1–50 inclusive. Unit floors -2 and -1 are basements, 0 is ground. A known positive floor cannot exceed a known total. | Owner acceptance F0.5-C through E | Enforce ranges on creation and explicit field updates. Recheck the pair when either floor changes. Preserve nullable floors, historical records and unrelated updates. |
+| DOM-005 | APPROVED | Valuable reasons remain an ordered list of distinct nonblank reasons under the existing valuable-status rules. | Owner acceptance F0.5-D/E | Edit in place and remove individually. Protect pending additions and edits before submission. |
+| UX-010 | APPROVED | Responsive Persian RTL foundation, local Vazirmatn Variable and UX-009 navigation accepted for functional development. | Owner F0.5 milestone | Final target remains greater than 95% desktop and mobile mockup fidelity. Review temporary list location truncation later. |
+| UX-011 | APPROVED | Reuse the input and feedback conventions below for creation, editing, customer and transaction forms. | Owner acceptance through F0.5-E1 | Keep presentation separate from exact canonical values. |
+| ENG-003 | APPROVED | Preserve in-memory drafts across same-scope revalidation. Withhold protected content during checks and discard it on logout, lost authorization or identity/Workspace change. | Owner F0.5 milestone | Keep authenticated CSRF protection, guard unsaved changes and block duplicate submissions. Never automatically retry a creation POST. On ambiguous outcomes, verify the record before another attempt. |
+
+### Reusable form conventions
+- `NumericInput` accepts Persian, Arabic and ASCII digits, displays Persian digits and preserves exact decimal strings, zero and null.
+- `MoneyInput` uses exact arithmetic, grouped editable digits and mixed Persian digits and magnitude words after editing. Keep the current amount readable and optionally selectable for confirmation. Submission requires no confirmation. Rank persistent suggestions by sale, deposit or rent context and filter distant alternatives once the magnitude is established. Suggestions never constrain or silently change the submitted amount.
+- Use accessible anchored error popovers and a compact summary. Preserve focus, selection and caret during editing. Keep bounded amenity quantity controls within their mobile grid cells.
+- `TagInput` keeps reason chips ordered. Preserve unfinished text during typing and request resolution at submission without silently discarding it.
 
 ## Batch titles (conceptual UX)
 01 Home/dashboard/navigation; 02 property files/detail; 03 property register/edit; 04 auto-discovered properties; 05 voice input; 06 customers; 07 matching and passes; 08 internal chat; 09 tasks/day plan/reminders; 10 deals/commissions; 11 main map; 12 analytical map/working zones; 13 profile/settings/notifications; 14 office/users/permissions; 15 bulk import/cleanup.

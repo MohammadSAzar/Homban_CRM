@@ -5,7 +5,21 @@
 2. Inspect relevant code/docs and establish repository evidence within the active task restrictions. Under HEEP owner-run execution, request/attribute owner Git results; do not run Git commands. Read-only Git metadata may corroborate identifiers when permitted, but does not prove a clean tree. Do not overwrite existing knowledge blindly.
 3. Compare task proposal with approved decisions; flag contradictions before coding.
 
-## After meaningful work
+## Risk-proportionate development (ENG-002)
+Choose by actual effects. Preserve approved decisions, correctness, security and architecture at every level.
+
+1. **Standard development** — use focused tests and direct acceptance for ordinary UI, sorting, filters and pagination.
+2. **Sensitive development** — review domain, permissions, Matching, migration, authentication and tenant impacts with targeted regression and integration checks.
+3. **Critical operations** — require explicit operational approval and appropriate safeguards for production, real customer data, destructive actions, secrets, backup/restore and critical infrastructure.
+
+Reuse localhost Development and synthetic fixtures. Create, update, retain or selectively remove them within authorization and through supported application paths. Historical fingerprints describe an earlier state. Preserve unrelated data, tenant boundaries, permissions, validation and normal Matching events.
+
+Group related work to maintain momentum. Use meaningful focused regressions for narrow changes and consolidate broader verification at milestones. Avoid repeated audits, redundant full-suite runs, dedicated provisioning for ordinary local acceptance and extra approval gates for routine read-only steps. Reassess when support work outweighs the feature. If one part is blocked, continue independent work and report the specific remaining gap.
+
+HEEP and task-specific owner-run restrictions still apply. Material architecture changes, sensitive operations and destructive actions require explicit authority. This policy grants no Git, deployment or production access.
+
+## At meaningful milestones
+Consolidate minor corrections into the milestone update. Record material decisions or changes of direction when they affect ongoing work. Keep overlapping regression runs separate. Attribute rendered visual checks to the actual reviewer and tested scope. A successful retest alone cannot establish a root cause or final design fidelity.
 - Update CURRENT_STATE with concrete changes and separately attributed Git identifiers, source observations, owner-run test results and local browser checks. Local acceptance is not deployment/security certification.
 - Update HANDOFF with one next task, unresolved questions and references.
 - Update DECISIONS only upon explicit approval, architecture decision or supersession.

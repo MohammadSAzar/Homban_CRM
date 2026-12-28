@@ -1,12 +1,12 @@
 # Current state
 
-Updated: 2026-12-17. Milestone sync only; no runtime verification performed here.
+**F0.5 accepted.** The owner completed desktop and mobile acceptance through manual PropertyFile creation. F0.6 editing is next.
 
 ## Repository and evidence
 - Repository: HombanCRM.
-- Owner-reported baseline before this sync: main at 35c5cb7 (docs(ppks): record F0.3 acceptance and matching follow-up). Working tree clean, seven commits ahead of origin/main, no push performed.
+- Historical baseline: main at 5978f05, reported clean and eight commits ahead of origin/main after the 35c5cb7 acceptance sync and subsequent recovery update. The owner later reported 62fd059 before F0.5. No F0.5 HEAD or working-tree status is asserted.
 - No Git metadata, database or private operator manifests were inspected in this sync. Owner reports below are attributed evidence, not checks executed by Codex.
-- This update changes only relevant PPKS Markdown handoff records and is not committed by Codex.
+- This milestone update changes PPKS documentation only.
 - Design approval, committed implementation, automated checks, browser observations and local database provisioning are distinct evidence levels.
 
 ## Implemented milestones
@@ -18,18 +18,29 @@ Updated: 2026-12-17. Milestone sync only; no runtime verification performed here
 | F0.2-FE browser integration | a4d253a | Real login, current-user bootstrap, persistent-cookie restoration, protected shell, cross-tab signals, explicit outage handling and foreground activity integration. |
 | F0.3-B canonical Files list | ee880ed | Bounded read-only /files screen implemented and owner-accepted: desktop table/mobile cards, authorized server list, implemented filters, result count and page controls, loading/empty/error states. No feature mutation workflows added. |
 
+## Accepted Files workflow
+- **F0.3** — Authorized list, filtering and pagination at 50 records per page. Foreground revalidation preserves filters and page for the same authenticated scope while protected results are withheld and refreshed.
+- **F0.3-UI** — Responsive desktop and mobile layouts use the approved navigation, emerald (#173F38), cream and gold palette and locally hosted Vazirmatn Variable 33.003.
+- **F0.4** — Responsive read-only detail at `/files/:fileId` displays full locations and authorized contact and private fields through `GET /api/v1/property-files/{uuid}/`. Returning restores the list query and fetches fresh authorized results.
+- **F0.5** — Desktop and mobile File quick-add open `/files/new`. The responsive manual form uses reusable inputs, scoped consultant lookup and authenticated `POST /api/v1/property-files/`. Confirmed creation opens detail. See DECISIONS.md for canonical values and form safety.
+
 Implementation references: frontend/src/main.tsx, navigation.ts, auth/, files/;
 apps/accounts/urls.py and browser_sessions.py; apps/properties/urls.py, views.py,
 serializers.py, filters.py and policies.py. These are navigation references, not a
 claim that code was re-audited during this documentation sync.
 
 ## Owner-reported verification (not rerun by Codex)
-- Backend: last previously reported result remains 2746 pytest passed, Django check passed and migration dry-run check with no changes. No new backend suite result is asserted for F0.3.
+- **F0.5 evidence** — F0.5-D broader backend regression **379 passed**. Final targeted backend regression **194 passed**. Final full frontend suite **214 passed**. These runs have distinct scopes and must not be added together.
+- Django check, migration consistency check, TypeScript typecheck and production build all passed. The owner successfully applied `properties.0003_property_form` followed by `properties.0004_property_categories`.
+- Final owner desktop and mobile browser acceptance **PASS**. The previously reported detail-response error was no longer reproducible. Its original root cause remains unconfirmed.
+
+### Earlier evidence
+- Historical backend result: 2746 pytest passed, Django check passed and migration dry-run check with no changes. No new backend suite result is asserted for F0.3.
 - Frontend F0.2 historical result: 31/31 tests, typecheck and production build passed.
 - Frontend F0.3-B: 72/72 automated tests, TypeScript typecheck and production build passed.
 - Earlier local browser checks covered authentication, refresh/restart persistence, cross-tab logout, outage handling/recovery, and desktop/mobile Files empty states.
 - Subsequent owner browser acceptance used the existing demo-manager session: all six synthetic files were visible at /files, all implemented filter controls worked, and no frontend error was observed. This does not assert a separately repeated live-data device/browser matrix.
-- Pagination beyond the first 50 results remains browser-unverified. Six records cannot establish that acceptance case.
+- After expanding the six-file fixture by 50 synthetic files, the owner observed a tab-return filter reset. Final pagination acceptance passed 12/12 with 50 + 6 records. The owner verified filter and page preservation with and without Developer Tools. The 56-file count describes that acceptance run.
 - Browser acceptance does not establish Matching or Redis health. Local checks do not certify production deployment or security.
 
 ## F0.3 scope and privacy
@@ -99,7 +110,8 @@ recovery, reset, purge, product code or schema changes occurred.
   readiness and Windows/Ubuntu security maintenance remain unverified.
 
 ## Open follow-ups
-- **OPEN — 50+ pagination acceptance:** separately scope a bounded acceptance test; do not silently expand the six-record seed.
+- **Visual review** — The owner accepts the current foundation for functional development. Final acceptance still requires greater than 95% fidelity to the approved desktop and mobile mockups. Review the temporary 14-character City and Region display limit in list rows and cards. Full names remain accessible and appear in detail.
+- Dedicated F0.3-D infrastructure remains suspended under ENG-002. Preserve external artifacts. The six-file fingerprints are historical baselines. No later Matching result is inferred.
 - **OPEN — eventual demo cleanup decision:** retain current data pending an explicitly approved dependency-aware cleanup plan. Use private manifest identities and unchanged-state checks; never delete unrelated/subsequently modified records, C2 topology or protected derived records to force cleanup. No cleanup is authorized by this sync.
 - Deployment, complete security checks, operational monitoring/recovery, storage retention, workload measurement and paginated-read consistency remain separate acceptance concerns.
 
@@ -112,13 +124,13 @@ F0.3 functionality. Dedicated manager UX remains a separate future track.
 
 DECISIONS.md preserves historical approvals and milestone-era descriptions; its
 2026-12-13 placeholder/planning wording is historical, not the current Files state.
-No new durable architecture/product decision is introduced by this sync. Earlier
+ENG-002 records the owner-approved development strategy. Earlier
 engineering-document status discrepancies remain recorded history; docs/ was not
 updated or re-audited. The installation snapshot and older PPKS HEAD/test counts
 must not be mistaken for the latest owner-reported milestone.
 
-Project Sources manual mirror sync remains pending. Private operator artifacts must
+The owner reported manual mirror sync for 5978f05 on 2026-12-17. This update is pending sync. Private operator artifacts must
 never accompany any Markdown mirror. No upload was attempted.
 
 ## Next task
-Prepare a browser acceptance plan for Files pagination across the 50-row boundary, covering page navigation and filter resets without changing the six-file demo seed.
+F0.6 — Property File Editing. Reuse the accepted F0.5 form components, validation, authorization rules and backend contracts.
