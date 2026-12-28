@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { destinations, initialDestination, quickActions } from './navigation';
+import { availableActions, destinations, initialDestination, quickActions } from './navigation';
 describe('advisor navigation contract', () => {
   it('lands desktop on files and mobile on home', () => {
     expect(initialDestination(true)).toBe('/files');
@@ -8,7 +8,9 @@ describe('advisor navigation contract', () => {
   it('preserves the five destinations in approved order', () => {
     expect(destinations.map(item => item.path)).toEqual(['/home','/files','/customers','/map','/chat']);
   });
-  it('keeps quick add limited to file, customer and task placeholders', () => {
-    expect(quickActions.map(item => item.path)).toEqual(['/add/file','/add/customer','/add/task']);
+  it('enables the canonical file form only for property roles', () => {
+    expect(quickActions.map(item => item.path)).toEqual(['/files/new','/add/customer','/add/task']);
+    for (const role of ['consultant', 'agency_manager', 'range_manager']) expect(availableActions(role)).toEqual(quickActions);
+    for (const role of ['secretary', 'admin']) expect(availableActions(role)).toEqual(quickActions.slice(1));
   });
 });

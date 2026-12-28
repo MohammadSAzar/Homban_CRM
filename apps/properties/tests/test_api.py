@@ -18,6 +18,7 @@ from apps.properties.api_services import save_file
 
 pytestmark = pytest.mark.django_db
 BASE = "/api/v1/property-files/"
+ELIGIBLE = BASE + "eligible-consultants/"
 
 
 def client_for(user):
@@ -67,6 +68,50 @@ def body(world, **changes):
     return {"transaction_type": "sale", "city": str(world.city.pk), "region": str(world.region.pk), "area": "100", "bedrooms": 0, "total_price": 1000, **changes}
 
 
+@pytest.mark.parametrize("actor", ["agency", "manager"])
+def test_eligible_consultants_include_new_members_without_files(world, actor):
+    new = world.user("new-consultant")
+    RangeMembership.objects.create(workspace=world.workspace, range=world.team, user=new)
+    assert not PropertyFile.objects.filter(assigned_to=new).exists()
+    client = client_for(getattr(world, actor))
+    response = client.get(ELIGIBLE, {"workspace": str(world.foreign_workspace.pk)})
+    assert response.status_code == 200
+    expected = [world.consultant, new, world.second]
+    if actor == "agency":
+        expected.append(world.unrelated)
+    assert response.data["count"] == len(expected)
+    assert response.data["results"] == [
+        {"id": str(user.pk), "name": user.username} for user in expected
+    ]
+    assert client.post(BASE, body(world, assigned_to=str(new.pk)), format="json").status_code == 201
+
+
+def test_eligible_consultants_range_revocation_and_agency_scope(world):
+    other_manager = world.user("other-manager", "range_manager")
+    world.other_team.manager = other_manager
+    world.other_team.save()
+    manager = client_for(world.manager)
+    agency = client_for(world.agency)
+    assert manager.get(ELIGIBLE).data["results"] == [{"id": str(world.consultant.pk), "name": "consultant"}]
+    world.team.is_active = False
+    world.team.save()
+    assert manager.get(ELIGIBLE).data["results"] == []
+    assert manager.post(BASE, body(world, assigned_to=str(world.consultant.pk)), format="json").status_code == 400
+    assert {row["id"] for row in agency.get(ELIGIBLE).data["results"]} == {
+        str(world.consultant.pk), str(world.second.pk), str(world.unrelated.pk),
+    }
+
+
+def test_eligible_consultants_self_only_and_read_only(world):
+    assert APIClient().get(ELIGIBLE).status_code == 401
+    client = client_for(world.consultant)
+    assert client.get(ELIGIBLE).data["results"] == [{"id": str(world.consultant.pk), "name": "consultant"}]
+    assert client.post(ELIGIBLE, {}, format="json").status_code == 405
+    result = client.post(BASE, body(world), format="json")
+    assert result.status_code == 201
+    assert result.data["assigned_to"]["id"] == str(world.consultant.pk)
+
+
 @pytest.mark.parametrize("actor", ["agency", "manager", "consultant"])
 def test_create_and_contact_detail(world, actor):
     user = getattr(world, actor)
@@ -107,8 +152,10 @@ def test_consultant_cannot_assign_another(world):
 def test_manager_requires_explicit_active_target(world, actor):
     client = client_for(getattr(world, actor))
     assert client.post(BASE, body(world), format="json").status_code == 400
+    assert str(world.consultant.pk) in {row["id"] for row in client.get(ELIGIBLE).data["results"]}
     world.consultant.is_active = False
     world.consultant.save()
+    assert str(world.consultant.pk) not in {row["id"] for row in client.get(ELIGIBLE).data["results"]}
     assert client.post(BASE, body(world, assigned_to=str(world.consultant.pk)), format="json").status_code == 400
     # Historical records stay manageable; user activation is never implicit.
     assert client.patch(url(world.own), {"description": "تاریخی"}, format="json").status_code == 200
@@ -167,6 +214,7 @@ def test_denied_roles_even_owner_or_staff(world, role, owner):
     actor = User.objects.create_user(username=role, workspace=world.workspace, role=role, is_workspace_owner=owner, is_staff=True, is_superuser=True)
     client = client_for(actor)
     assert client.get(BASE).status_code == 403
+    assert client.get(ELIGIBLE).status_code == 403
     assert client.get(url(world.own)).status_code == 403
     assert client.post(BASE, body(world), format="json").status_code == 403
     assert client.patch(url(world.own), {"status": "inactive"}, format="json").status_code == 403
@@ -192,8 +240,8 @@ def test_immutable_and_extra_payload_rejected(world, field, value):
 
 
 @pytest.mark.parametrize("changes", [
-    {"area": -1}, {"bedrooms": -1}, {"total_price": -1}, {"building_age": -1},
-    {"unit_floor": -1}, {"total_floors": -1}, {"units_per_floor": -1},
+    {"area": -1}, {"bedrooms": -1}, {"total_price": -1}, {"building_age": -2},
+    {"unit_floor": -3}, {"total_floors": -1}, {"units_per_floor": -1},
     {"deposit_amount": 0}, {"monthly_rent": 0}, {"transaction_type": "bad"},
     {"status": "bad"}, {"parking": "bad"},
 ])
@@ -388,3 +436,129 @@ def test_list_pagination(world):
     assert first["count"] == 51
     assert len(first["results"]) == 50 and len(second["results"]) == 1
     assert not {row["id"] for row in first["results"]} & {row["id"] for row in second["results"]}
+
+
+@pytest.mark.parametrize("floor", [-2, -1, 0, 30, 43, 65535])
+def test_floor_and_exact_age(world, floor):
+    client = client_for(world.consultant)
+    data = body(world, unit_floor=floor, bedrooms=7, building_age=35, units_per_floor=24)
+    result = client.post(BASE, data, format="json")
+    assert result.status_code == 201, result.data
+    path = BASE + result.data["id"] + "/"
+    detail = client.get(path).data
+    for field in ("unit_floor", "bedrooms", "building_age", "units_per_floor"):
+        assert detail[field] == data[field]
+    assert "never_occupied" not in detail
+    assert client.patch(path, {"never_occupied": True}, format="json").status_code == 400
+    for age in (-1, 0, None, 65535):
+        assert client.patch(path, {"building_age": age}, format="json").data["building_age"] == age
+
+
+@pytest.mark.parametrize("name", ["parking", "storage", "elevator", "balcony"])
+def test_optional_quantity_follows_presence(world, name):
+    client = client_for(world.consultant)
+    count = name + "_count"
+    for presence, quantity in [(None, 2), (False, 1), (True, 0), (True, -1), (True, "1.5"), (True, 4), (False, "over_3")]:
+        result = client.post(BASE, body(world, **{name: presence, count: quantity}), format="json")
+        assert result.status_code == 400 and count in result.data
+    result = client.post(BASE, body(world, **{name: True, count: 3}), format="json")
+    assert result.status_code == 201, result.data
+    path = BASE + result.data["id"] + "/"
+    assert client.get(path).data[count] == 3
+    assert client.patch(path, {count: "over_3"}, format="json").data[count] == "over_3"
+    assert client.get(path).data[count] == "over_3"
+    PropertyFile.objects.filter(pk=result.data["id"]).update(**{count: 7})
+    assert client.patch(path, {"description": "test"}, format="json").data[count] == 7
+    assert client.patch(path, {name: False, count: 3}, format="json").status_code == 400
+    for state in (False, None):
+        assert client.patch(path, {name: state}, format="json").data[count] is None
+        assert client.patch(path, {count: 1}, format="json").status_code == 400
+        assert client.patch(path, {name: True}, format="json").data[count] is None
+        assert client.patch(path, {count: 1}, format="json").data[count] == 1
+
+
+@pytest.mark.parametrize("area", ["19.99", "20000.01", "20.001"])
+def test_area_protected_on_create_and_patch(world, area):
+    client = client_for(world.consultant)
+    assert client.post(BASE, body(world, area=area), format="json").status_code == 400
+    assert client.patch(url(world.own), {"area": area}, format="json").status_code == 400
+
+
+def test_historical_area_preserved_on_unrelated_patch(world):
+    PropertyFile.objects.filter(pk=world.own.pk).update(area=15)
+    client = client_for(world.consultant)
+    path = url(world.own)
+    result = client.patch(path, {"description": "test"}, format="json")
+    assert result.data["area"] == "15.00" and "never_occupied" not in result.data
+    assert client.patch(path, {"area": 15}, format="json").status_code == 400
+    for value in ("20.00", "20.01", "20000.00"):
+        assert client.patch(path, {"area": value}, format="json").data["area"] == value
+
+
+def test_special_categories_and_ordered_reasons(world):
+    client = client_for(world.consultant)
+    reasons = ["نور", "آرامش", "دسترسی"]
+    result = client.post(BASE, body(world, building_age=-1, parking=True, parking_count="over_3",
+                                   valuable_reasons=reasons), format="json")
+    assert result.status_code == 201, result.data
+    path = BASE + result.data["id"] + "/"
+    detail = client.get(path).data
+    assert detail["building_age"] == -1 and detail["parking_count"] == "over_3"
+    assert detail["valuable_reasons"] == reasons
+    assert client.patch(path, {"valuable_reasons": reasons[::-1]}, format="json").data["valuable_reasons"] == reasons[::-1]
+
+
+def test_floor_pair_create_patch_and_historical_exception(world):
+    client = client_for(world.consultant)
+    result = client.post(BASE, body(world, total_floors=3, unit_floor=4), format="json")
+    assert result.status_code == 400 and "unit_floor" in result.data
+    path = url(world.own)
+    for floor in (-2, -1, 0, None, 3):
+        assert client.patch(path, {"total_floors": 3, "unit_floor": floor}, format="json").status_code == 200
+    for update in ({"total_floors": 2}, {"unit_floor": 4}):
+        assert client.patch(path, update, format="json").status_code == 400
+    assert client.patch(path, {"total_floors": None}, format="json").status_code == 200
+    PropertyFile.objects.filter(pk=world.own.pk).update(unit_floor=6, total_floors=3)
+    assert client.patch(path, {"description": "test"}, format="json").data["unit_floor"] == 6
+    assert client.patch(path, {"total_floors": 4}, format="json").status_code == 400
+    assert client.patch(path, {"total_floors": 6}, format="json").status_code == 200
+
+
+@pytest.mark.parametrize("floors", [None, 1, 50, 0, 51])
+def test_total_floors_on_create_and_patch(world, floors):
+    client = client_for(world.consultant)
+    created = client.post(BASE, body(world, total_floors=floors), format="json")
+    patched = client.patch(url(world.own), {"total_floors": floors}, format="json")
+    if floors in (0, 51):
+        for result in (created, patched):
+            assert result.status_code == 400
+            assert "total_floors" in result.data
+    else:
+        assert created.status_code == 201 and patched.status_code == 200
+        assert created.data["total_floors"] == patched.data["total_floors"] == floors
+
+
+@pytest.mark.parametrize("legacy", [0, 51])
+def test_legacy_floors_are_readable_but_cannot_be_resubmitted(world, legacy):
+    PropertyFile.objects.filter(pk=world.own.pk).update(total_floors=legacy)
+    client = client_for(world.consultant)
+    path = url(world.own)
+    assert client.patch(path, {"description": "test"}, format="json").data["total_floors"] == legacy
+    assert client.patch(path, {"total_floors": legacy}, format="json").status_code == 400
+    with pytest.raises(ValidationError):
+        save_file(actor=world.consultant, file_id=world.own.pk, data={"total_floors": legacy})
+    assert client.patch(path, {"total_floors": 50}, format="json").status_code == 200
+
+
+def test_detail_wire_categories_and_historical_values(world):
+    client = client_for(world.consultant)
+    path = url(world.own)
+    PropertyFile.objects.filter(pk=world.own.pk).update(storage=True, storage_count=7)
+    historical = client.get(path).json()
+    assert historical["storage_count"] == 7 and historical["parking_count"] is None
+    assert historical["building_age"] is None and historical["valuable_reasons"] == ["قیمت مناسب"]
+    created = client.post(BASE, body(world, building_age=-1, parking=True, parking_count="over_3"), format="json")
+    assert created.status_code == 201
+    detail = client.get(BASE + created.data["id"] + "/").json()
+    assert detail["building_age"] == -1 and detail["parking_count"] == "over_3"
+    assert detail["storage_count"] is None and detail["valuable_reasons"] == []

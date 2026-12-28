@@ -33,6 +33,8 @@ export class AuthStore {
 
   constructor(private api: AuthApi, private publish: (signal: AuthSignal) => void = () => {}) {}
   getSnapshot = () => this.state;
+  csrf = () => this.api.csrf();
+  clearCsrf = () => this.api.clear();
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
   private set(status: AuthState['status'], message = '', user: CurrentUser | null = null,
               operation: AuthState['operation'] = null, logoutFailed = false) {

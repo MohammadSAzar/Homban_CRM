@@ -1,6 +1,8 @@
 import { useState, type Dispatch, type SetStateAction } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { FileDetailPage } from './FileDetailPage';
+import { FileCreatePage } from './FileCreatePage';
+import { canCreateFile } from '../navigation';
 import { useFileRequest } from './useFileRequest';
 import { Icon } from '../Icon';
 import { useAuth } from '../auth/AuthProvider';
@@ -89,13 +91,15 @@ export function FilesPage() {
   const { fileId } = useParams();
   const { status, user } = useAuth();
   const [query, setQuery] = useState<FileQuery>({ ...initialQuery });
+  if (fileId === 'new' && user) return canCreateFile(user.role) ? <FileCreatePage user={user}/> :
+    <p className="panel files-message" role="alert">اجازه ثبت فایل ندارید.</p>;
   if (status !== 'authenticated' || !user) return null;
   return fileId === undefined ? <FileList query={query} setQuery={setQuery}/> :
     <FileDetailPage key={fileId} fileId={fileId}/>;
 }
 
 function FileList({ query, setQuery }: { query: FileQuery; setQuery: Dispatch<SetStateAction<FileQuery>> }) {
-  const { store } = useAuth();
+  const { store, user } = useAuth();
   const { visible, retry } = useFileRequest(query, fetchFiles);
   const filtered = Boolean(query.transaction_type || query.status || query.is_valuable);
   function filter(key: 'transaction_type' | 'status' | 'is_valuable', value: string) {
@@ -107,6 +111,7 @@ function FileList({ query, setQuery }: { query: FileQuery; setQuery: Dispatch<Se
       <p role="status"><Icon name="folder"/>{!visible ? 'در حال دریافت فایل‌ها…' :
         visible.kind === 'ready' ? `${persianDigits(String(visible.data.count))} فایل مطابق فیلترها` : 'فایل‌ها'}</p>
       <span><Icon name="order"/>جدیدترین ابتدا</span>
+      {canCreateFile(user?.role) && <Link className="primary-button create-link" to="/files/new"><Icon name="plus"/>ثبت فایل</Link>}
     </div>
     <div className="files-filters" role="group" aria-label="فیلتر فایل‌ها">
       <label htmlFor="files-transaction">نوع معامله<select id="files-transaction" value={query.transaction_type} onChange={event => filter('transaction_type', event.target.value)}>

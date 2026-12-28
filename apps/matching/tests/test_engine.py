@@ -10,8 +10,9 @@ from django.test.utils import CaptureQueriesContext
 from apps.customers.models import Customer
 from apps.locations.models import Region
 from apps.matching.engine import evaluate_match
+from apps.matching.hard_constraints import hard_constraint_failure
 from apps.matching.models import MatchingProfile, WEIGHT_FIELDS
-from apps.properties.models import PropertyFile
+from apps.properties.models import NEVER_OCCUPIED, OVER_THREE, PropertyFile
 
 
 @pytest.fixture
@@ -266,3 +267,27 @@ def test_zero_budget_gate(pair):
     assert not evaluate_match(*pair).eligible
     rent_pair(pair,deposit=0,rent=0,customer_deposit=0,customer_rent=0)
     assert evaluate_match(*pair).eligible
+
+
+def test_quantities_and_floor_do_not_change_scoring(pair):
+    baseline = evaluate_match(*pair)
+    file = pair[0]
+    file.unit_floor = -2
+    file.parking_count = file.storage_count = file.elevator_count = file.balcony_count = OVER_THREE
+    assert evaluate_match(*pair) == baseline
+    file.parking = False
+    file.parking_count = None
+    assert criterion(evaluate_match(*pair), "parking") != criterion(baseline, "parking")
+
+
+def test_never_occupied_compares_as_zero_without_changing_category(pair):
+    file, customer, profile = pair
+    customer.min_building_age = customer.max_building_age = 0
+    file.building_age = 0
+    baseline = evaluate_match(*pair)
+    file.building_age = NEVER_OCCUPIED
+    assert evaluate_match(*pair) == baseline
+    assert hard_constraint_failure(file, customer, {"building_age": True}) is None
+    customer.min_building_age = customer.max_building_age = 1
+    assert hard_constraint_failure(file, customer, {"building_age": True}) == "hard_building_age"
+    assert file.building_age == NEVER_OCCUPIED

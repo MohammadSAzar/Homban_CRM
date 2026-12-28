@@ -140,7 +140,7 @@ def test_negative_values_rejected(context, field):
     if field in ("deposit_amount", "monthly_rent"):
         context["transaction_type"] = "rent"
     with pytest.raises(ValidationError) as error:
-        make_file(**context, **{field: -1})
+        make_file(**context, **{field: {"unit_floor": -3, "building_age": -2}.get(field, -1)})
     assert field in error.value.message_dict
 
 
@@ -151,7 +151,7 @@ def test_database_rejects_negative_even_when_validation_bypassed(context, field)
     item = make_file(**context)
     # MySQL unsigned integer columns reject negatives before CHECK evaluation.
     with pytest.raises((IntegrityError, DataError)), transaction.atomic():
-        PropertyFile.objects.filter(pk=item.pk).update(**{field: -1})
+        PropertyFile.objects.filter(pk=item.pk).update(**{field: {"unit_floor": -3, "building_age": -2}.get(field, -1)})
 
 
 @pytest.mark.parametrize("changes", [
@@ -313,3 +313,46 @@ def test_partial_location_save_validates_the_stored_city(context, field):
     item.refresh_from_db()
     assert item.city_id == city.pk
     assert item.region_id == region.pk
+
+
+def test_new_counts_require_a_category_but_historical_counts_survive(context):
+    with pytest.raises(ValidationError):
+        make_file(**context, parking=True, parking_count=4)
+    item = make_file(**context, parking=True)
+    PropertyFile.objects.filter(pk=item.pk).update(parking_count=8)
+    item.refresh_from_db()
+    item.description = "test"
+    item.save()
+    item.refresh_from_db()
+    assert item.parking_count == 8
+
+
+def test_partial_status_save_clears_count_and_preserves_legacy_area(context):
+    item = make_file(**context, parking=True, parking_count=2)
+    PropertyFile.objects.filter(pk=item.pk).update(area=10)
+    item.refresh_from_db()
+    item.parking = None
+    item.save(update_fields=["parking"])
+    item.refresh_from_db()
+    assert item.parking_count is None and item.area == 10
+    with pytest.raises(ValidationError):
+        item.save(update_fields=["area"])
+    with pytest.raises(IntegrityError), transaction.atomic():
+        PropertyFile.objects.filter(pk=item.pk).update(parking_count=1)
+
+
+@pytest.mark.parametrize("floors", [0, 51])
+def test_floor_range_and_explicit_partial_save(context, floors):
+    with pytest.raises(ValidationError) as error:
+        make_file(**context, total_floors=floors)
+    assert "total_floors" in error.value.message_dict
+    item = make_file(**context, total_floors=1)
+    item.total_floors = floors
+    with pytest.raises(ValidationError):
+        item.save()
+    PropertyFile.objects.filter(pk=item.pk).update(total_floors=floors)
+    item.refresh_from_db()
+    item.description = "test"
+    item.save(update_fields=["description"])
+    with pytest.raises(ValidationError):
+        item.save(update_fields=["total_floors"])

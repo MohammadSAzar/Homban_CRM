@@ -18,6 +18,7 @@ export class ApiError extends Error {
 }
 
 export interface AuthApi {
+  csrf(): Promise<string>;
   me(): Promise<CurrentUser>;
   login(credentials: Credentials): Promise<void>;
   logout(): Promise<void>;
@@ -92,6 +93,7 @@ export function createAuthApi(fetcher: typeof fetch = globalThis.fetch.bind(glob
   }
 
   return {
+    csrf,
     me: async () => currentUser(await request('me/')),
     login: async credentials => {
       clear();

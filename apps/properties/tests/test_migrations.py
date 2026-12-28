@@ -38,5 +38,30 @@ def test_canonical_migration_preflight_and_backfill():
         MigrationExecutor(connection).migrate([new])
         valid.refresh_from_db()
         assert valid.price_per_square_meter == Decimal('152000000')
+        # A previously valid unsigned floor and out-of-range area must survive.
+        File.objects.filter(pk=valid.pk).update(unit_floor=45000, area=15, parking=True)
+        form = ('properties', '0003_property_form')
+        executor = MigrationExecutor(connection)
+        executor.migrate([form])
+        migrated = executor.loader.project_state([form]).apps.get_model('properties', 'PropertyFile')
+        row = migrated.objects.get(pk=valid.pk)
+        assert row.unit_floor == 45000 and row.area == 15 and row.parking is True
+        assert row.never_occupied is None
+        assert all(getattr(row, name + '_count') is None for name in ('parking', 'storage', 'elevator', 'balcony'))
+        expected = {}
+        for index, (age, flag) in enumerate([(None, True), (0, True), (8, True), (65535, False), (6, None), (None, None)]):
+            item = migrated.objects.create(**{key + "_id" if hasattr(value, "pk") else key: getattr(value, "pk", value)
+                                              for key, value in fields.items()},
+                                           code=f"age-{index}", building_age=age, never_occupied=flag,
+                                           price_per_square_meter=152000000, parking=True, parking_count=6)
+            expected[item.pk] = -1 if flag else age
+        categories = ("properties", "0004_property_categories")
+        executor = MigrationExecutor(connection)
+        executor.migrate([categories])
+        current = executor.loader.project_state([categories]).apps.get_model("properties", "PropertyFile")
+        for pk, expected_age in expected.items():
+            item = current.objects.get(pk=pk)
+            assert item.building_age == expected_age and item.parking_count == 6
+        assert current.objects.get(pk=valid.pk).area == 15
     finally:
         MigrationExecutor(connection).migrate(latest)

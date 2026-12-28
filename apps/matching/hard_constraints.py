@@ -14,7 +14,7 @@ def hard_constraint_failure(file, customer, constraints):
     # For candidate Customers with no age requirement, this toggle is inapplicable.
     # A fixed Customer source is validated before candidate discovery.
     if constraints.get("building_age") and has_age_requirement(customer):
-        age = file.building_age
+        age = file.matching_age
         if age is None or (customer.min_building_age is not None and age < customer.min_building_age) or (customer.max_building_age is not None and age > customer.max_building_age):
             return "hard_building_age"
     if constraints.get("region") and not _preferred(file, customer)[0]:

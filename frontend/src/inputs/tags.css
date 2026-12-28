@@ -1,0 +1,28 @@
+.tag-entry, .tag-editor ul, .tag-editor li { display:flex; align-items:center; gap:.35rem; }
+.tag-editor button {
+  min-height:44px;
+  min-width:44px;
+  padding:.25rem .55rem;
+  color:var(--primary);
+  background:transparent;
+  border:none;
+  font-size:.875rem;
+  overflow-wrap:anywhere;
+}
+.tag-entry input { flex:1 1 0; min-width:0; }
+.tag-entry button {
+  display:grid;
+  place-items:center;
+  flex:0 0 44px;
+  height:44px;
+  padding:0;
+  border-radius:var(--control);
+  white-space:nowrap;
+}
+.tag-entry .tag-save { color:white; background:var(--primary); font-size:1.2rem; }
+.tag-entry .tag-save:hover { background:var(--green); }
+.tag-editor ul { flex-wrap:wrap; padding:0; margin:.4rem 0 0; list-style:none; }
+.tag-editor li { background:var(--tint); max-width:100%; border-radius:var(--control); }
+.tag-editor li button:first-child { min-width:0; white-space:normal; }
+.tag-editor li button:last-child { flex:0 0 44px; font-size:1.3rem; }
+.tag-editor [role=alert] { font-size:.82rem; }

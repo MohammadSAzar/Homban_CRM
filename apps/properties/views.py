@@ -1,6 +1,6 @@
 from django.utils.translation import gettext_lazy as _
 from django_filters.rest_framework import DjangoFilterBackend
-from rest_framework import mixins, status, viewsets
+from rest_framework import generics, mixins, status, viewsets
 from rest_framework.exceptions import NotFound
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
@@ -9,9 +9,9 @@ from rest_framework.views import APIView
 from apps.accounts.user_serializers import StrictInputSerializer
 from .api_services import add_image, get_scoped_file, remove_image, reorder_images, save_file
 from .filters import PropertyFileFilter
-from .policies import PropertyFilePermission, visible_files
+from .policies import PropertyFilePermission, eligible_consultants, visible_files
 from .serializers import (
-    ImageOrderSerializer, ImageWriteSerializer, PropertyFileDetailSerializer,
+    EligibleConsultantSerializer, ImageOrderSerializer, ImageWriteSerializer, PropertyFileDetailSerializer,
     PropertyFileImageSerializer, PropertyFileListSerializer, PropertyFileWriteSerializer,
 )
 
@@ -22,6 +22,18 @@ def details(actor):
 
 class PropertyFilePagination(PageNumberPagination):
     page_size = 50
+
+
+class EligibleConsultantListView(generics.ListAPIView):
+    permission_classes = [PropertyFilePermission]
+    serializer_class = EligibleConsultantSerializer
+    pagination_class = PropertyFilePagination
+    filter_backends = []
+
+    def get_queryset(self):
+        return eligible_consultants(self.request.user).only(
+            "id", "username", "first_name", "last_name",
+        ).order_by("username", "pk")
 
 
 class PropertyFileViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):

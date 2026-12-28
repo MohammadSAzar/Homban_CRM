@@ -1,7 +1,7 @@
 import { StrictMode, useEffect, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { destinations, initialDestination, quickActions } from './navigation';
+import { createBrowserRouter, RouterProvider, Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { availableActions, destinations, initialDestination, quickActions } from './navigation';
 import { AuthProvider, useAuth } from './auth/AuthProvider';
 import { AuthBoundary } from './auth/AuthBoundary';
 import { FilesPage } from './files/FilesPage';
@@ -11,7 +11,7 @@ import './files/files.css';
 
 const routeIcons = {
   '/home': 'home', '/files': 'folder', '/customers': 'people', '/map': 'pin', '/chat': 'chat',
-  '/add/file': 'building', '/add/customer': 'user', '/add/task': 'task',
+  '/files/new': 'building', '/add/customer': 'user', '/add/task': 'task',
 } as const;
 
 function Brand() {
@@ -39,16 +39,16 @@ function Home() {
       <h1>سلام، <bdi>{user?.first_name || user?.username}</bdi></h1>
       <Link to="/files"><Icon name="folder"/>مشاهده فایل‌ها<Icon name="next"/></Link>
     </div>
-    <div className="panel"><h2>دسترسی سریع</h2><div className="actions">{quickActions.map(action =>
+    <div className="panel"><h2>دسترسی سریع</h2><div className="actions">{availableActions(user?.role).map(action =>
       <Link className="action" key={action.path} to={action.path}><Icon name={routeIcons[action.path]}/>
-        {action.label}<small>به‌زودی</small></Link>)}</div>
+        {action.label}{action.path !== '/files/new' && <small>به‌زودی</small>}</Link>)}</div>
     </div>
   </section>;
 }
 function App() {
   const { user, store } = useAuth();
   const location = useLocation();
-  const title = /^\/files\/[^/]+\/?$/.test(location.pathname) ? 'جزئیات فایل' :
+  const title = /^\/files\/new\/?$/.test(location.pathname) ? 'افزودن فایل' : /^\/files\/[^/]+\/?$/.test(location.pathname) ? 'جزئیات فایل' :
     [...destinations, ...quickActions].find(item => item.path === location.pathname)?.label ?? 'همبان';
   const main = useRef<HTMLElement>(null);
   const menu = useRef<HTMLDetailsElement>(null);
@@ -70,15 +70,18 @@ function App() {
       <button type="button" className="secondary-button logout-button" onClick={() => void store.logout()} title="خروج از حساب"><Icon name="exit"/><span>خروج از حساب</span></button>
       <details ref={menu} className="quick-add" onKeyDown={event => {
         if (event.key === 'Escape') { event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus(); }
-      }}><summary aria-label="افزودن"><Icon name="plus"/><span>افزودن</span></summary><div className="quick-menu"><p>مسیرهای آینده ثبت اطلاعات</p>{quickActions.map(action =>
-        <Link key={action.path} to={action.path}><Icon name={routeIcons[action.path]}/>{action.label} <small> به‌زودی</small></Link>)}</div></details></header>
+      }}><summary aria-label="افزودن"><Icon name="plus"/><span>افزودن</span></summary><div className="quick-menu"><p>ثبت سریع</p>{availableActions(user?.role).map(action =>
+        <Link key={action.path} to={action.path}><Icon name={routeIcons[action.path]}/>{action.label}{action.path !== '/files/new' && <small>به‌زودی</small>}</Link>)}</div></details></header>
       <main id="content" ref={main} tabIndex={-1}><Routes>
         <Route path="/" element={<Navigate replace to={initialDestination(window.matchMedia('(min-width: 64rem)').matches)}/>}/>
         <Route path="/home" element={<Home/>}/>
         <Route path="/files/:fileId?" element={<FilesPage/>}/>
         {destinations.filter(item => item.path !== '/home' && item.path !== '/files').map(item => <Route key={item.path} path={item.path} element={<Placeholder title={item.label}/>}/>)}
-        {quickActions.map(item => <Route key={item.path} path={item.path} element={<Placeholder title={item.label}/>}/>)}
+        <Route path="/add/file" element={<Navigate replace to="/files/new"/>}/>
+        {quickActions.filter(item => item.path !== '/files/new').map(item => <Route key={item.path} path={item.path} element={<Placeholder title={item.label}/>}/>)}
         <Route path="*" element={<section className="panel"><h1>صفحه پیدا نشد</h1><Link to="/">بازگشت به همبان</Link></section>}/>
       </Routes></main></div><Navigation label="ناوبری اصلی موبایل" className="mobile-nav"/></>;
 }
-createRoot(document.getElementById('root')!).render(<StrictMode><BrowserRouter><AuthProvider><AuthBoundary><App/></AuthBoundary></AuthProvider></BrowserRouter></StrictMode>);
+// The data router supports blocking navigation away from an unsaved form, including Back.
+const router = createBrowserRouter([{ path: '*', element: <AuthProvider><AuthBoundary><App/></AuthBoundary></AuthProvider> }]);
+createRoot(document.getElementById('root')!).render(<StrictMode><RouterProvider router={router}/></StrictMode>);

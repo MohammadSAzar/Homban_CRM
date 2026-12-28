@@ -8,7 +8,7 @@ export const testUser: CurrentUser = {
   workspace_name: 'مجموعه آزمایشی', workspace_mode: 'personal',
 };
 export function fakeApi(): AuthApi {
-  return { me: vi.fn().mockResolvedValue(testUser), login: vi.fn().mockResolvedValue(undefined),
+  return { csrf: vi.fn().mockResolvedValue('test-csrf'), me: vi.fn().mockResolvedValue(testUser), login: vi.fn().mockResolvedValue(undefined),
     logout: vi.fn().mockResolvedValue(undefined), activity: vi.fn().mockResolvedValue(undefined), clear: vi.fn() };
 }
 export function deferred<T>() {

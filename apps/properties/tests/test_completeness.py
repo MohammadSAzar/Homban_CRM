@@ -23,13 +23,20 @@ def test_required_model_and_sql(context, field, value):
 
 @pytest.mark.parametrize("total,area,expected", [
     ("15277862300", "100", "152000000"), ("15200000000", "100", "152000000"),
+    ("0", "20", "0"), ("999999.99", "20.01", "0"),
+    ("999999999999999999.99", "20000", "49999999000000"),
     ("0", "0.01", "0"), ("999999.99", "1", "0"),
     ("999999999999999999.99", "1000000000", "999000000"),
 ])
 def test_exact_flooring(context, total, area, expected):
-    item = make_file(**context, total_price=Decimal(total), area=Decimal(area), bedrooms=0)
-    item.refresh_from_db()
-    assert item.price_per_square_meter == Decimal(expected)
+    if 20 <= Decimal(area) <= 20000:
+        item = make_file(**context, total_price=Decimal(total), area=Decimal(area), bedrooms=0)
+        item.refresh_from_db()
+        assert item.price_per_square_meter == Decimal(expected)
+    else:
+        with pytest.raises(ValidationError) as error:
+            make_file(**context, total_price=Decimal(total), area=Decimal(area), bedrooms=0)
+        assert "area" in error.value.message_dict
     with localcontext() as ctx:
         ctx.prec = 4
         assert derive_price(Decimal(total), Decimal(area)) == Decimal(expected)

@@ -69,10 +69,14 @@ export function filesUrl(query: FileQuery): string {
   for (const key of ['transaction_type', 'status', 'is_valuable'] as const) if (query[key]) params.set(key, query[key]);
   return `/api/v1/property-files/?${params}`;
 }
+export const NEVER_OCCUPIED = -1;
+export const OVER_THREE = 'over_3';
+type Quantity = number | typeof OVER_THREE | null;
 export interface FileDetail extends FileSummary {
   price_per_square_meter: string | null;
   building_age: number | null; unit_floor: number | null;
   total_floors: number | null; units_per_floor: number | null;
+  parking_count: Quantity; storage_count: Quantity; elevator_count: Quantity; balcony_count: Quantity;
   parking: boolean | null; storage: boolean | null; elevator: boolean | null; balcony: boolean | null;
   address: string; owner_name: string; owner_phone: string; visit_contact_phone: string;
   description: string; valuable_reasons: string[]; source: 'manual';
@@ -83,6 +87,12 @@ function optionalInteger(value: unknown) { return value === null ? null : intege
 function amenity(value: unknown) {
   if (value !== null && typeof value !== 'boolean') throw new FilesError(502);
   return value;
+}
+function quantity(value: unknown, presence: unknown): Quantity {
+  if (value === OVER_THREE && presence === true) return OVER_THREE;
+  const count = optionalInteger(value);
+  if (count !== null && (presence !== true || count < 1 || count > 65535)) throw new FilesError(502);
+  return count;
 }
 function timestamp(value: unknown) {
   const stamp = text(value);
@@ -104,7 +114,9 @@ export function parseFileDetail(value: unknown, id: string): FileDetail {
   // Only the canonical detail view consumes these private fields. Image references are excluded.
   return {
     ...summary, price_per_square_meter: unitPrice,
-    building_age: optionalInteger(item.building_age), unit_floor: optionalInteger(item.unit_floor),
+    building_age: item.building_age === NEVER_OCCUPIED ? NEVER_OCCUPIED : optionalInteger(item.building_age), unit_floor: item.unit_floor === -1 || item.unit_floor === -2 ? item.unit_floor : optionalInteger(item.unit_floor),
+    parking_count: quantity(item.parking_count, item.parking), storage_count: quantity(item.storage_count, item.storage),
+    elevator_count: quantity(item.elevator_count, item.elevator), balcony_count: quantity(item.balcony_count, item.balcony),
     total_floors: optionalInteger(item.total_floors), units_per_floor: optionalInteger(item.units_per_floor),
     parking: amenity(item.parking), storage: amenity(item.storage),
     elevator: amenity(item.elevator), balcony: amenity(item.balcony),
@@ -124,7 +136,7 @@ export async function fetchFiles(query: FileQuery, signal: AbortSignal): Promise
   return parseFilePage(await readFiles(filesUrl(query), signal));
 }
 
-async function readFiles(url: string, signal: AbortSignal): Promise<unknown> {
+export async function readFiles(url: string, signal: AbortSignal): Promise<unknown> {
   const controller = new AbortController();
   const abort = () => controller.abort();
   signal.addEventListener('abort', abort, { once: true });

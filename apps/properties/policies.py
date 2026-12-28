@@ -30,6 +30,11 @@ def scoped_consultants(actor):
     return users
 
 
+def eligible_consultants(actor):
+    # Assignment requires an active consultant; historical file visibility does not.
+    return scoped_consultants(actor).filter(is_active=True)
+
+
 def visible_files(actor):
     # Scope before filters, object lookup, serialization or child access.
     users = scoped_consultants(actor)

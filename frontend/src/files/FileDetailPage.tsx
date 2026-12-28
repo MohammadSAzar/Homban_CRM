@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Icon } from '../Icon';
 import { useAuth } from '../auth/AuthProvider';
 import { isFileId } from '../navigation';
-import { fetchFileDetail, statusLabels, transactionLabels, type FileDetail } from './api';
+import { NEVER_OCCUPIED, OVER_THREE, fetchFileDetail, statusLabels, transactionLabels, type FileDetail } from './api';
 import { formatDecimal, formatMoney, persianDigits } from './format';
 import { useFileRequest } from './useFileRequest';
 import './detail.css';
@@ -29,8 +29,8 @@ function Phone({ value }: { value: string }) {
 function Details({ file }: { file: FileDetail }) {
   const sale = file.transaction_type === 'sale';
   const amenities = [
-    ['پارکینگ', file.parking], ['انباری', file.storage],
-    ['آسانسور', file.elevator], ['بالکن', file.balcony],
+    ['پارکینگ', file.parking, file.parking_count], ['انباری', file.storage, file.storage_count],
+    ['آسانسور', file.elevator, file.elevator_count], ['بالکن', file.balcony, file.balcony_count],
   ] as const;
   return <article>
     <div className="detail-overview">
@@ -58,15 +58,17 @@ function Details({ file }: { file: FileDetail }) {
           <dl className="detail-specs">
             <Field label="مساحت">{formatDecimal(file.area)} متر مربع</Field>
             <Field label="اتاق خواب">{numberLabel(file.bedrooms)}</Field>
-            <Field label="سن بنا">{numberLabel(file.building_age, ' سال')}</Field>
-            <Field label="طبقه واحد">{numberLabel(file.unit_floor)}</Field>
+            <Field label="سن بنا">{file.building_age === NEVER_OCCUPIED ? 'کلید نخورده'
+              : file.building_age === 0 ? 'نوساز' : numberLabel(file.building_age, ' سال')}</Field>
+            <Field label="طبقه واحد">{file.unit_floor !== null && file.unit_floor < 0
+              ? 'منفی ' + numberLabel(-file.unit_floor) : numberLabel(file.unit_floor)}</Field>
             <Field label="تعداد طبقات">{numberLabel(file.total_floors)}</Field>
             <Field label="واحد در هر طبقه">{numberLabel(file.units_per_floor)}</Field>
           </dl>
           <h3>امکانات</h3>
-          <dl className="detail-amenities">{amenities.map(([label, value]) =>
+          <dl className="detail-amenities">{amenities.map(([label, value, count]) =>
             <Field key={label} label={label}>
-              <span className={value === true ? 'available' : ''}>{value === null ? unknown : value ? 'دارد' : 'ندارد'}</span>
+              <span className={value === true ? 'available' : ''}>{value === null ? unknown : value ? 'دارد' : 'ندارد'}{count !== null && ` (${count === OVER_THREE ? 'بیش از ۳' : numberLabel(count)})`}</span>
             </Field>)}</dl>
         </section>
         <section className="panel">

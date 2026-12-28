@@ -123,7 +123,7 @@ def _bedrooms(file, customer, profile):
 
 
 def _age(file, customer, profile):
-    lower, upper, value = customer.min_building_age, customer.max_building_age, file.building_age
+    lower, upper, value = customer.min_building_age, customer.max_building_age, file.matching_age
     weight = Decimal(profile.building_age)
     refs = dict(value=value, minimum=lower, maximum=upper)
     if lower is None and upper is None:

@@ -6,6 +6,7 @@ import { Login } from './Login';
 import { sessionScope } from './store';
 
 export function safeReturnPath(value: unknown): string {
+  if (value === '/add/file') return '/files/new';
   if (typeof value === 'string' && value.startsWith('/files/') && isFileId(value.slice(7))) return value;
   return typeof value === 'string' && [...destinations, ...quickActions].some(item => item.path === value) ? value : '/';
 }

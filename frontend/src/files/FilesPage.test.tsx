@@ -143,7 +143,8 @@ describe('authenticated responsive Files screen', () => {
       expect(Array.from(location.querySelectorAll('.visually-hidden'), name => name.textContent)).toEqual([city, region]);
     }
     expect(host.textContent).not.toContain('PRIVATE');
-    expect(host.querySelectorAll('a')).toHaveLength(2);
+    expect(host.querySelectorAll('a')).toHaveLength(3);
+    expect(host.querySelector('.create-link')?.getAttribute('href')).toBe('/files/new');
     for (const selector of ['th[scope="row"] a', '.files-cards h2 a']) {
       expect(host.querySelector(selector)?.getAttribute('href')).toBe(`/files/${wireFile().id}`);
     }
@@ -294,6 +295,41 @@ describe('authenticated file detail', () => {
   const path = `/files/${wireFile().id}`;
   const secondId = '00000000-0000-4000-8000-000000000002';
 
+  it.each(['.files-cards a', '.files-table a'])('opens the same 0004 detail contract via %s', async selector => {
+    const file = wireFile();
+    fetcher.mockResolvedValueOnce(response(wirePage([file])))
+      .mockResolvedValueOnce(response(wireDetail({
+        id: file.id, building_age: -1, parking_count: 'over_3', storage: true, storage_count: 7,
+        elevator: null, elevator_count: null, valuable_reasons: ['نور', 'آرامش'],
+      })));
+    await render();
+    await act(async () => host.querySelector<HTMLAnchorElement>(selector)!.click());
+    expect(fetcher.mock.lastCall?.[0]).toBe(`/api/v1/property-files/${file.id}/`);
+    expect(host.querySelector('[role=alert]')).toBeNull();
+    for (const text of ['کلید نخورده', 'بیش از ۳', 'آرامش', 'نور', 'انباریدارد (۷)'])
+      expect(host.querySelector('.file-detail')?.textContent).toContain(text);
+  });
+
+  it('displays historical nulls and an empty reason list without applying new write limits', async () => {
+    fetcher.mockResolvedValue(response(wireDetail({
+      building_age: null, total_floors: 51, parking_count: null, valuable_reasons: [],
+    })));
+    await render(undefined, path);
+    expect(host.textContent).toContain('سن بنانامشخص');
+    expect(host.textContent).toContain('تعداد طبقات۵۱');
+    expect(host.textContent).toContain('پارکینگدارد');
+    expect(host.querySelector('[role=alert]')).toBeNull();
+  });
+
+  it.each([response({}, 502), response(wireDetail({ parking_count: -1 })),
+    response(wireDetail({ valuable_reasons: [{ reason: 'نور' }] }))])(
+    'withholds private data on gateway and invalid detail responses', async result => {
+      fetcher.mockResolvedValue(result);
+      await render(undefined, path);
+      expect(host.querySelector('[role=alert]')?.textContent).toContain('پاسخ جزئیات فایل قابل نمایش نیست.');
+      expect(host.textContent).not.toContain('مالک آزمایشی');
+    });
+
   it.each(['desktop', 'mobile'])('returns from %s to a freshly authorized filtered page two', async layout => {
     fetcher.mockResolvedValue(response(wirePage([wireFile()], { count: 51, next: '/next' })));
     await render();
@@ -331,11 +367,18 @@ describe('authenticated file detail', () => {
     expect(fetcher.mock.lastCall?.[0]).toBe(`/api/v1/property-files/${wireFile().id}/`);
     for (const text of [city, 'نشانی آزمایشی', 'مالک آزمایشی', '۰۰۰۰۰', '۰۰۰۰۱', 'نور مناسب',
       '<em>متن آزمایشی</em>', '۹۹۹٬۹۹۹٬۹۹۹٬۹۹۹٬۹۹۹٬۹۹۹٫۹۹ تومان', '۴۵٬۰۰۰٬۰۰۰ تومان',
-      'پارکینگدارد', 'انباریندارد', 'آسانسورنامشخص', 'طبقه واحد۰', 'سن بنا۰ سال']) {
+      'پارکینگدارد', 'انباریندارد', 'آسانسورنامشخص', 'طبقه واحد۰', 'سن بنانوساز']) {
       expect(host.textContent).toContain(text);
     }
     expect(host.querySelectorAll('time')).toHaveLength(2);
     expect(host.querySelector('em, img, a[href^="tel:"]')).toBeNull();
+  });
+
+  it('shows known quantities, basements and the never-occupied category', async () => {
+    fetcher.mockResolvedValue(response(wireDetail({ parking_count: 'over_3', storage: true, storage_count: 7, unit_floor: -2, building_age: -1 })));
+    await render(undefined, path);
+    for (const text of ['پارکینگدارد (بیش از ۳)', 'انباریدارد (۷)', 'طبقه واحدمنفی ۲', 'سن بناکلید نخورده'])
+      expect(host.textContent).toContain(text);
   });
 
   it('shows zero rent values and empty contact fields without sale amounts', async () => {

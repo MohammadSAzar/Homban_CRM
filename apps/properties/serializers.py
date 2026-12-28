@@ -4,19 +4,56 @@ from rest_framework import serializers
 from apps.accounts.models import User
 from apps.accounts.user_serializers import StrictInputSerializer
 from .api_services import WRITE_FIELDS
-from .models import PropertyFile, PropertyFileImage
+from .models import AMENITIES, OVER_THREE, validate_area, validate_total_floors, PropertyFile, PropertyFileImage
 
 
-class PropertyFileWriteSerializer(StrictInputSerializer, serializers.ModelSerializer):
+class AmenityQuantity(serializers.Field):
+    def to_internal_value(self, data):
+        if data == "over_3":
+            return OVER_THREE
+        if type(data) is int and data in (1, 2, 3):
+            return data
+        raise serializers.ValidationError(_("یک تعداد معتبر انتخاب کنید."))
+
+    def to_representation(self, value):
+        # Older exact counts above three remain exact on reads.
+        return "over_3" if value == OVER_THREE else value
+
+
+class QuantityFields(serializers.Serializer):
+    parking_count = AmenityQuantity(required=False, allow_null=True)
+    storage_count = AmenityQuantity(required=False, allow_null=True)
+    elevator_count = AmenityQuantity(required=False, allow_null=True)
+    balcony_count = AmenityQuantity(required=False, allow_null=True)
+
+
+class PropertyFileWriteSerializer(StrictInputSerializer, QuantityFields, serializers.ModelSerializer):
     assigned_to = serializers.UUIDField(required=False, label=_("مشاور مسئول"))
     city = serializers.UUIDField(label=_("شهر"))
     region = serializers.UUIDField( label=_("منطقه"))
     valuable_reasons = serializers.ListField(child=serializers.CharField(max_length=150), required=False, max_length=100, label=_("دلایل ارزشمندی"))
 
+    def validate_area(self, value):
+        validate_area(value)
+        return value
+
+    def validate_total_floors(self, value):
+        validate_total_floors(value)
+        return value
+
     class Meta:
         model = PropertyFile
         fields = WRITE_FIELDS
         validators = []
+
+
+class EligibleConsultantSerializer(serializers.Serializer):
+    id = serializers.UUIDField(read_only=True)
+    name = serializers.SerializerMethodField()
+
+    def get_name(self, user):
+        full_name = user.get_full_name()
+        return f"{full_name} ({user.username})" if full_name else user.username
 
 
 class ConsultantSummarySerializer(serializers.ModelSerializer):
@@ -48,7 +85,7 @@ class PropertyFileImageSerializer(serializers.ModelSerializer):
         fields = ("id", "reference", "sort_order", "created_at")
 
 
-class PropertyFileDetailSerializer(PropertyFileListSerializer):
+class PropertyFileDetailSerializer(PropertyFileListSerializer, QuantityFields):
     images = PropertyFileImageSerializer(many=True, read_only=True)
     valuable_reasons = serializers.SlugRelatedField(many=True, read_only=True, slug_field="reason")
 
@@ -56,7 +93,7 @@ class PropertyFileDetailSerializer(PropertyFileListSerializer):
         fields = PropertyFileListSerializer.Meta.fields + (
             "address", "owner_name", "owner_phone", "visit_contact_phone", "description",
             "total_floors", "units_per_floor", "unit_floor", "parking", "storage", "elevator",
-            "balcony", "images", "valuable_reasons",
+            "balcony", *(f"{name}_count" for name in AMENITIES), "images", "valuable_reasons",
         )
 
 

@@ -8,8 +8,8 @@ from apps.accounts.models import User
 from apps.accounts.services import reject_extra_fields
 from apps.locations.models import City, Region
 from apps.organizations.models import Workspace
-from .models import PropertyFile, PropertyFileImage, PropertyFileValuableReason
-from .policies import require_property_actor, scoped_consultants, visible_files
+from .models import AMENITIES, validate_area, PropertyFile, PropertyFileImage, PropertyFileValuableReason
+from .policies import eligible_consultants, require_property_actor, visible_files
 from .services import create_property_file
 
 
@@ -17,6 +17,7 @@ WRITE_FIELDS = (
     "assigned_to", "transaction_type", "status", "city", "region", "address",
     "owner_name", "owner_phone", "visit_contact_phone", "area", "bedrooms",
     "total_floors", "units_per_floor", "unit_floor", "building_age", "parking",
+    *(f"{name}_count" for name in AMENITIES),
     "storage", "elevator", "balcony", "total_price",
     "deposit_amount", "monthly_rent", "description", "is_valuable", "valuable_reasons",
 )
@@ -46,8 +47,8 @@ def get_scoped_file(actor, file_id, *, lock=False):
 
 def replace_reasons(item, reasons):
     item.valuable_reasons.all().delete()
-    for reason in reasons:
-        PropertyFileValuableReason.objects.create(property_file=item, reason=reason)
+    for index, reason in enumerate(reasons):
+        PropertyFileValuableReason.objects.create(property_file=item, reason=reason, sort_order=index)
 
 
 def prepare_write_fields(*, actor, data, item=None):
@@ -57,7 +58,7 @@ def prepare_write_fields(*, actor, data, item=None):
     reasons = fields.pop("valuable_reasons", None)
     if item is None or "assigned_to" in fields:
         target_id = fields.get("assigned_to", actor.pk if actor.role == User.Role.CONSULTANT else None)
-        assignee = scoped_consultants(actor).filter(pk=target_id, is_active=True).first()
+        assignee = eligible_consultants(actor).filter(pk=target_id).first()
         if assignee is None:
             raise ValidationError({"assigned_to": _("مشاور فعال و مجاز در محدوده خود انتخاب کنید.")})
         fields["assigned_to"] = assignee
@@ -78,6 +79,19 @@ def save_file(*, actor, data, file_id=None):
     try:
         if item is None:
             return create_property_file(workspace=actor.workspace, valuable_reasons=reasons or (), **fields)
+        if "total_floors" in fields:
+            item.validate_explicit_floors(fields["total_floors"])
+        if "area" in fields:
+            try:
+                validate_area(item._meta.get_field("area").clean(fields["area"], item))
+            except ModelValidationError as error:
+                raise ValidationError({"area": error.messages}) from error
+        for name in AMENITIES:
+            if name in fields and fields[name] is not True:
+                count = f"{name}_count"
+                if fields.get(count) is not None:
+                    raise ValidationError({count: _("برای ثبت تعداد، گزینه دارد را انتخاب کنید.")})
+                fields[count] = None
         for key, value in fields.items():
             setattr(item, key, value)
         item.save()
