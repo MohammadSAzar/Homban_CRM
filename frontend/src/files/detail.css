@@ -7,6 +7,15 @@
 .detail-back, .file-detail h2 { display:flex; align-items:center; gap:.55rem; color:var(--primary); }
 .detail-back { min-height:44px; width:fit-content; margin-bottom:.5rem; font-weight:600; text-decoration:none; }
 .detail-back:hover { text-decoration:underline; }
+.detail-overview .detail-edit {
+  margin-block-start:.6rem;
+  text-decoration:none;
+  min-height:44px;
+  width:fit-content;
+  background:var(--gold);
+  color:var(--primary);
+}
+.detail-edit:focus-visible { outline-color:var(--gold); }
 .detail-overview {
   display:grid;
   grid-template-columns:minmax(0,1fr);

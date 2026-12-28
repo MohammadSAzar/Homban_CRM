@@ -366,7 +366,7 @@ describe('authenticated file detail', () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect(fetcher.mock.lastCall?.[0]).toBe(`/api/v1/property-files/${wireFile().id}/`);
     for (const text of [city, 'نشانی آزمایشی', 'مالک آزمایشی', '۰۰۰۰۰', '۰۰۰۰۱', 'نور مناسب',
-      '<em>متن آزمایشی</em>', '۹۹۹٬۹۹۹٬۹۹۹٬۹۹۹٬۹۹۹٬۹۹۹٫۹۹ تومان', '۴۵٬۰۰۰٬۰۰۰ تومان',
+      '<em>متن آزمایشی</em>', '۹۹۹٬۹۹۹٬۹۹۹ میلیارد و ۹۹۹ میلیون و ۹۹۹ هزار و ۹۹۹٫۹۹ تومان', '۴۵ میلیون تومان',
       'پارکینگدارد', 'انباریندارد', 'آسانسورنامشخص', 'طبقه واحد۰', 'سن بنانوساز']) {
       expect(host.textContent).toContain(text);
     }
@@ -379,6 +379,14 @@ describe('authenticated file detail', () => {
     await render(undefined, path);
     for (const text of ['پارکینگدارد (بیش از ۳)', 'انباریدارد (۷)', 'طبقه واحدمنفی ۲', 'سن بناکلید نخورده'])
       expect(host.textContent).toContain(text);
+  });
+
+  it('uses the same compact formatter for the deposit and monthly rent', async () => {
+    fetcher.mockResolvedValue(response(wireDetail({ transaction_type: 'rent', deposit_amount: '900000000.00',
+      monthly_rent: '25500000.00', price_per_square_meter: null, total_price: null })));
+    await render(undefined, path);
+    expect(Array.from(host.querySelectorAll('.detail-finance dd'), element => element.textContent))
+      .toEqual(['۹۰۰ میلیون تومان', '۲۵ میلیون و ۵۰۰ هزار تومان']);
   });
 
   it('shows zero rent values and empty contact fields without sale amounts', async () => {

@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useBeforeUnload, useBlocker, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthProvider';
+import { sessionScope } from '../auth/store';
+import { useToast } from '../feedback/Toast';
 import { ApiError, type CurrentUser } from '../auth/api';
 import { Icon } from '../Icon';
 import { TagInput } from '../inputs/TagInput';
@@ -8,9 +10,10 @@ import { FieldFeedback } from '../inputs/FieldFeedback';
 import { NumericInput } from '../inputs/NumericInput';
 import { MoneyInput } from '../inputs/MoneyInput';
 import { asciiDigits, persianDigits } from '../inputs/numbers';
-import { NEVER_OCCUPIED, OVER_THREE, statusLabels, transactionLabels } from './api';
+import { NEVER_OCCUPIED, OVER_THREE, sourceLabels, statusLabels, transactionLabels, type FileDetail } from './api';
 import { amenities, amounts, contacts, emptyDraft, keys, labels, physical, prepare, thresholds, type SelectField, type Choice, type Errors, type Field } from './creation';
-import { createFile, loadOptions, loadRegions } from './creationApi';
+import { createFile, updateFile, loadOptions, loadRegions } from './creationApi';
+import { editDraft, prepareEdit } from './editing';
 import { useFileRequest } from './useFileRequest';
 import './creation.css';
 
@@ -25,8 +28,11 @@ function optionLabel(key: SelectField, n: number) {
   return persianDigits(String(n));
 }
 
-function Options({ items }: { items: Choice[] }) {
-  return <><option value="">انتخاب کنید</option>{items.map(item =>
+function Options({ items, original }: { items: Choice[]; original?: Choice }) {
+  return <><option value="">انتخاب کنید</option>
+    {original && !items.some(item => item.id === original.id) &&
+      <option disabled value={original.id}>{original.name} (فعلی)</option>}
+    {items.map(item =>
     <option value={item.id} key={item.id}>{item.name}</option>)}</>;
 }
 
@@ -38,10 +44,14 @@ function useGuard(dirty: boolean, busy: boolean) {
   });
 }
 
-export function FileCreatePage({ user }: { user: CurrentUser }) {
+type Props = { user: CurrentUser } & ({ file: FileDetail; authorized: boolean } | { file?: undefined; authorized?: never });
+
+export function PropertyFileForm({ user, file, authorized = true }: Props) {
   const { status, store } = useAuth();
   const navigate = useNavigate();
-  const [draft, setDraft] = useState(emptyDraft);
+  const notify = useToast();
+  const [original] = useState(() => file ? editDraft(file) : emptyDraft());
+  const [draft, setDraft] = useState(original);
   const [serverErrors, setServerErrors] = useState<Errors>({});
   const [touched, setTouched] = useState<Partial<Record<Field, boolean>>>({});
   const [submitted, setSubmitted] = useState(false);
@@ -49,30 +59,33 @@ export function FileCreatePage({ user }: { user: CurrentUser }) {
   const form = useRef<HTMLFormElement>(null);
   const [dirty, setDirty] = useState(false);
   const [phase, setPhase] = useState<'editing' | 'sending' | 'uncertain' | 'denied' | 'expired'>('editing');
-  const [created, setCreated] = useState('');
+  const [saved, setSaved] = useState('');
   const pending = useRef<AbortController | null>(null);
   const alert = useRef<HTMLDivElement>(null);
   const choices = useFileRequest(user, loadOptions);
   const areas = useFileRequest(draft.city, loadRegions);
   const options = choices.visible?.kind === 'ready' ? choices.visible.data : null;
   const regions = areas.visible?.kind === 'ready' ? areas.visible.data : null;
-  const validation = options && regions ? prepare(draft, options, regions) : null;
+  const validation = options && regions ? (file ? prepareEdit(draft, options, regions, original) :
+    prepare(draft, options, regions)) : null;
+  const unchanged = Boolean(file && validation && !Object.keys(validation.errors).length && !Object.keys(validation.data).length);
   const errors: Errors = { ...serverErrors };
   if (validation) {
     for (const key of keys(labels)) {
       const compareFloors = key === 'unit_floor' && draft.total_floors && draft.unit_floor;
       if (key === 'valuable_reasons' && validation.pendingReason) continue;
-      if ((submitted || touched[key] || compareFloors) && validation.errors[key]) errors[key] = validation.errors[key];
+      const validateOnBlur = touched[key] && draft[key].trim() !== '';
+      if ((submitted || validateOnBlur || compareFloors) && validation.errors[key]) errors[key] = validation.errors[key];
     }
   }
   const failure = choices.visible?.kind === 'error' || areas.visible?.kind === 'error';
   const forbidden = [choices.visible, areas.visible].some(result =>
     result?.kind === 'error' && (result.status === 401 || result.status === 403));
   const denied = phase === 'denied' || phase === 'expired' || forbidden;
-  const busy = phase === 'sending' && !created;
-  useGuard(dirty && !denied && !created && phase !== 'uncertain', busy && !denied);
+  const busy = phase === 'sending' && !saved;
+  useGuard(dirty && !unchanged && !denied && !saved && phase !== 'uncertain', busy && !denied);
 
-  useEffect(() => () => { pending.current?.abort(); pending.current = null; }, []);
+  useLayoutEffect(() => () => { pending.current?.abort(); pending.current = null; }, []);
   useEffect(() => {
     if (denied) {
       pending.current?.abort();
@@ -84,8 +97,10 @@ export function FileCreatePage({ user }: { user: CurrentUser }) {
     }
   }, [denied, forbidden]);
   useEffect(() => {
-    if (created && status === 'authenticated') void navigate(`/files/${created}`, { replace: true });
-  }, [created, status, navigate]);
+    if (status !== 'authenticated') return;
+    if (file && denied) void navigate('/files', { replace: true, state: 'fileUnavailable' });
+    else if (saved && !denied && authorized) void navigate(`/files/${saved}`, { replace: true, state: file ? 'fileSaved' : null });
+  }, [saved, status, navigate, denied, file, authorized]);
   // Focus once per rejected submission, never on a subsequent field edit.
   useEffect(() => {
     if (!failureCount) return;
@@ -102,8 +117,8 @@ export function FileCreatePage({ user }: { user: CurrentUser }) {
     const count = Object.hasOwn(amenities, key) ? `${key as keyof typeof amenities}_count` as const : null;
     setDraft(current => ({
       ...current, [key]: value,
-      ...(key === 'city' ? { region: '' } : {}),
-      ...(count && value !== 'true' ? { [count]: '' } : {}),
+      ...(key === 'city' ? { region: file && value === original.city ? original.region : '' } : {}),
+      ...(count ? { [count]: value === 'true' && file ? original[count] : '' } : {}),
       expanded: expanded === undefined ? current.expanded : { ...current.expanded, [key]: expanded },
     }));
     setDirty(true);
@@ -121,7 +136,7 @@ export function FileCreatePage({ user }: { user: CurrentUser }) {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const session = store.getSnapshot();
-    if (pending.current || phase !== 'editing' || denied || session.status !== 'authenticated' ||
+    if (pending.current || phase !== 'editing' || denied || !authorized || unchanged || session.status !== 'authenticated' ||
         session.user !== user || !validation) return;
     setSubmitted(true);
     if (Object.keys(validation.errors).length) {
@@ -152,10 +167,14 @@ export function FileCreatePage({ user }: { user: CurrentUser }) {
       return;
     }
     if (pending.current !== controller) return;
-    const outcome = await createFile(validation.data, token, controller);
-    if (pending.current !== controller) return;
-    if (outcome.kind === 'created') setCreated(outcome.id);
-    else if (outcome.kind === 'invalid') {
+    const outcome = file ? await updateFile(file, validation.data, token, controller) :
+      await createFile(validation.data, token, controller);
+    const current = store.getSnapshot();
+    if (pending.current !== controller || !current.user || sessionScope(current.user) !== sessionScope(user)) return;
+    if (outcome.kind === 'saved') {
+      notify('success', file ? 'تغییرات فایل ذخیره شد' : 'فایل با موفقیت ثبت شد');
+      setSaved(outcome.id);
+    } else if (outcome.kind === 'invalid') {
       pending.current = null;
       setPhase('editing');
       rejectSubmission(outcome.errors);
@@ -210,6 +229,7 @@ export function FileCreatePage({ user }: { user: CurrentUser }) {
           change(key, value === 'more' ? '' : value, value === 'more');
         }}>
         <option value="">{key === 'bedrooms' ? 'انتخاب کنید' : 'نامشخص'}</option>
+        {key === 'units_per_floor' && original[key] === '0' && <option value="0" disabled>۰ (فعلی)</option>}
         {Array.from({ length: max - min + 1 }, (_, index) => index + min).map(n =>
           <option value={n} key={n}>{optionLabel(key, n)}</option>)}
         <option value="more">بیش از {persianDigits(String(max))}</option>
@@ -221,7 +241,8 @@ export function FileCreatePage({ user }: { user: CurrentUser }) {
 
   function amenityControl(key: keyof typeof amenities) {
     const count = `${key}_count` as const;
-    const index = quantityOptions.indexOf(draft[count]);
+    const historical = file && Number(original[count]) > 3 ? original[count] : null;
+    const index = draft[count] === historical ? quantityOptions.length - 1 : quantityOptions.indexOf(draft[count]);
     return <div key={key} className="amenity-control">
       {field(key, <select {...control(key)}>
         <option value="">نامشخص</option><option value="true">دارد</option><option value="false">ندارد</option>
@@ -230,6 +251,7 @@ export function FileCreatePage({ user }: { user: CurrentUser }) {
         <button type="button" aria-label={'افزایش ' + labels[count]} disabled={index === quantityOptions.length - 1}
           onClick={() => change(count, quantityOptions[index + 1])}>+</button>
         <select {...control(count)}>
+          {historical && <option value={historical}>{persianDigits(historical)}</option>}
           {quantityOptions.map(value => <option key={value} value={value}>
             {value === OVER_THREE ? 'بیش از ۳' : value ? persianDigits(value) : 'نامشخص'}
           </option>)}
@@ -239,22 +261,28 @@ export function FileCreatePage({ user }: { user: CurrentUser }) {
       </div>)}
     </div>;
   }
-  const back = <Link className="secondary-button" to="/files" replace>بازگشت به فایل‌ها</Link>;
-  if (status !== 'authenticated') return null;
-  if (denied) return <div className="panel files-message"><p role="alert">دسترسی ثبت فایل تأیید نشد. نشست و مجوز خود را بررسی کنید.</p>{back}</div>;
-  if (created) return <p role="status">در حال نمایش فایل ثبت‌شده…</p>;
+  const back = <Link className="secondary-button" to={file && !denied ? '/files/' + file.id : '/files'} replace>
+    {file && !denied ? 'بازگشت به جزئیات' : 'بازگشت به فایل‌ها'}</Link>;
+  if (status !== 'authenticated' || !authorized) return null;
+  if (denied) return <div className="panel files-message"><p role="alert">{file ?
+    'ویرایش این فایل در دسترس نیست.' : 'دسترسی ثبت فایل تأیید نشد. نشست و مجوز خود را بررسی کنید.'}</p>{back}</div>;
+  if (saved) return <p role="status">در حال نمایش فایل ثبت‌شده…</p>;
   if (phase === 'uncertain') return <div className="panel files-message">
-    <p role="alert" ref={alert} tabIndex={-1}>نتیجه ثبت مشخص نیست. ممکن است فایل ثبت شده باشد. دوباره ارسال نکنید و فهرست فایل‌ها را بررسی کنید.</p>{back}</div>;
+    <p role="alert" ref={alert} tabIndex={-1}>{file ?
+      'نتیجه ذخیره مشخص نیست. دوباره ارسال نکنید و جزئیات فایل را بررسی کنید.' :
+      'نتیجه ثبت مشخص نیست. ممکن است فایل ثبت شده باشد. دوباره ارسال نکنید و فهرست فایل‌ها را بررسی کنید.'}</p>{back}</div>;
 
-  const problem = !options?.cities.length ? 'شهر فعالی در دسترس نیست.' :
-    options.consultants?.length === 0 ? 'مشاور مجاز در دسترس نیست.' :
+  const problem = file && draft.city === file.city ? '' :
+    !options?.cities.length ? 'شهر فعالی در دسترس نیست.' :
+    !file && options.consultants?.length === 0 ? 'مشاور مجاز در دسترس نیست.' :
     draft.city && regions?.length === 0 ? 'برای این شهر منطقه فعالی در دسترس نیست.' : '';
   return <form ref={form} className="create-file" autoComplete="off" noValidate onSubmit={submit}
     onBlur={event => {
       const key = event.target.getAttribute('name');
       if (key && Object.hasOwn(labels, key)) setTouched(current => ({ ...current, [key]: true }));
     }}>
-    <h1 className="visually-hidden">ثبت فایل ملکی</h1>
+    <h1 className="visually-hidden">{file ? 'ویرایش فایل' : 'ثبت فایل ملکی'}</h1>
+    {file && <div className="edit-heading">{back}<bdi dir="ltr">{file.code}</bdi></div>}
     {failure ? <div className="panel files-message">
       <p role="alert">دریافت گزینه‌ها انجام نشد.</p>
       <button type="button" className="secondary-button" onClick={() => {
@@ -286,8 +314,10 @@ export function FileCreatePage({ user }: { user: CurrentUser }) {
           </fieldset>
           </FieldFeedback>
           <div className="create-fields">
-            {field('city', <select {...control('city')} required disabled={!options}><Options items={options?.cities ?? []}/></select>)}
-            {field('region', <select {...control('region')} required disabled={!draft.city || !regions}><Options items={regions ?? []}/></select>)}
+            {field('city', <select {...control('city')} required disabled={!options}><Options items={options?.cities ?? []}
+              original={file && { id: file.city, name: file.city_name }}/></select>)}
+            {field('region', <select {...control('region')} required disabled={!draft.city || !regions}><Options items={regions ?? []}
+              original={file && draft.city === file.city ? { id: file.region, name: file.region_name ?? 'منطقه' } : undefined}/></select>)}
             {field('address', <textarea {...control('address')} rows={2}/>, true)}
             {field('area', <NumericInput {...numeric('area')} required mode="decimal"/>)}
             {keys(physical).map(key => key === 'total_floors'
@@ -318,11 +348,12 @@ export function FileCreatePage({ user }: { user: CurrentUser }) {
         <section className="panel">
           <h2><Icon name="folder"/>ثبت و وضعیت فایل</h2>
           <div className="create-fields">
-            <div className="wide source">منبع ثبت <strong>دستی</strong></div>
+            <div className="wide source">منبع ثبت <strong>{sourceLabels[file?.source ?? 'manual']}</strong></div>
             {user.role === 'consultant' ? <div className="wide source">مشاور مسئول <bdi>{user.username}</bdi></div> :
               field('assigned_to', <select {...control('assigned_to')} required disabled={!options}>
-                <Options items={options?.consultants ?? []}/></select>, true)}
-            {field('status', <select {...control('status')}>{keys(statusLabels).map(key =>
+                <Options items={options?.consultants ?? []} original={file && { id: file.assigned_to, name: file.assignee }}/></select>, true)}
+            {field('status', <select {...control('status')} disabled={file?.status === 'archived'}>
+              {keys(statusLabels).filter(key => !file || key !== 'archived' || file.status === key).map(key =>
               <option key={key} value={key}>{statusLabels[key]}</option>)}</select>)}
             <FieldFeedback id="error-is_valuable" label={labels.is_valuable} error={errors.is_valuable}>
             <label className="valuable-choice"><input type="checkbox" name="is_valuable" id="new-is_valuable"
@@ -340,9 +371,10 @@ export function FileCreatePage({ user }: { user: CurrentUser }) {
         </section>
       </div>
     </fieldset>
-    <div className="create-actions">{back}
-      <button className="primary-button" type="submit" disabled={busy || !options || !regions || Boolean(problem)}>
-        <Icon name="plus"/>{busy ? 'در حال ثبت…' : 'ثبت فایل'}
+    <div className="create-actions">{file ?
+      <Link className="secondary-button" to={'/files/' + file.id} replace>انصراف</Link> : back}
+      <button className="primary-button" type="submit" disabled={busy || unchanged || !options || !regions || Boolean(problem)}>
+        <Icon name={file ? 'edit' : 'plus'}/>{file ? (busy ? 'در حال ذخیره…' : 'ذخیره تغییرات') : (busy ? 'در حال ثبت…' : 'ثبت فایل')}
       </button>
     </div>
   </form>;

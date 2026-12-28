@@ -6,7 +6,11 @@ import './money.css';
 type Props = NumericProps & { context: MoneyContext };
 
 export function MoneyInput({ context, ...props }: Props) {
-  const [editing, setEditing] = useState(false);
+  const [mode, setMode] = useState<'preview' | 'focused' | 'typing'>('preview');
+  const editing = mode !== 'preview';
+  // Hide a zero fraction on entry only. Keep zeros typed while composing a decimal.
+  const inputValue = mode === 'focused' && /^\d*\.0{1,2}$/.test(props.value)
+    ? props.value.split('.')[0] || '0' : props.value;
   const formatted = formatToman(props.value);
   const preview = editing ? '' : formatted;
   const [showOptions, setShowOptions] = useState(false);
@@ -17,16 +21,20 @@ export function MoneyInput({ context, ...props }: Props) {
   function finish(button: HTMLButtonElement) {
     // Some touch browsers leave the text field focused when tapping a button.
     button.focus({ preventScroll: true });
-    setEditing(false);
+    setMode('preview');
     setShowOptions(false);
   }
   return <div className="money-input" onBlur={event => {
     if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setShowOptions(false);
   }}>
     <div className="money-field">
-      <NumericInput {...props} mode="decimal" grouped preview={preview}
-        onFocus={event => { setEditing(true); setShowOptions(true); props.onFocus?.(event); }}
-        onBlur={event => { setEditing(false); props.onBlur?.(event); }}/>
+      <NumericInput {...props} value={inputValue} mode="decimal" grouped preview={preview}
+        onValueChange={raw => {
+          if (editing) setMode('typing');
+          props.onValueChange(raw);
+        }}
+        onFocus={event => { setMode('focused'); setShowOptions(true); props.onFocus?.(event); }}
+        onBlur={event => { setMode('preview'); props.onBlur?.(event); }}/>
       {preview && <span aria-hidden="true">{preview}</span>}
     </div>
     {showOptions && confirmable ?

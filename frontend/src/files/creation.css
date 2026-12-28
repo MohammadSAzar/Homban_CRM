@@ -1,5 +1,17 @@
 .create-link, .create-actions a { text-decoration:none; }
 .create-link { margin-inline-start:auto; }
+.edit-heading {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:.5rem;
+  margin-bottom:var(--form-gap);
+  color:var(--muted);
+  font-size:.875rem;
+}
+.edit-heading a { text-decoration:none; min-height:44px; }
+.edit-heading bdi { min-width:0; }
 .create-file {
   --form-gap:clamp(.75rem,1.6vw,1.25rem);
   max-width:76rem;

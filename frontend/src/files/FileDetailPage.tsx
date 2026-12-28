@@ -1,17 +1,17 @@
 import type { ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, Navigate, useLocation } from 'react-router-dom';
 import { Icon } from '../Icon';
 import { useAuth } from '../auth/AuthProvider';
-import { isFileId } from '../navigation';
-import { NEVER_OCCUPIED, OVER_THREE, fetchFileDetail, statusLabels, transactionLabels, type FileDetail } from './api';
-import { formatDecimal, formatMoney, persianDigits } from './format';
+import { canEditFile, isFileId } from '../navigation';
+import { NEVER_OCCUPIED, OVER_THREE, fetchFileDetail, sourceLabels, statusLabels, transactionLabels, type FileDetail } from './api';
+import { formatToman } from '../inputs/money';
+import { formatDecimal, persianDigits } from './format';
 import { useFileRequest } from './useFileRequest';
 import './detail.css';
 
 const dateTime = new Intl.DateTimeFormat('fa-IR', {
   dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Tehran',
 });
-const sources = { manual: 'دستی' };
 const unknown = 'نامشخص';
 
 function numberLabel(value: number | null, unit = '') {
@@ -27,6 +27,7 @@ function Phone({ value }: { value: string }) {
 }
 
 function Details({ file }: { file: FileDetail }) {
+  const { user } = useAuth();
   const sale = file.transaction_type === 'sale';
   const amenities = [
     ['پارکینگ', file.parking, file.parking_count], ['انباری', file.storage, file.storage_count],
@@ -45,10 +46,12 @@ function Details({ file }: { file: FileDetail }) {
           <span>{numberLabel(file.bedrooms)} خواب</span>
         </h1>
         <div className="detail-code">کد فایل <bdi dir="ltr">{file.code}</bdi></div>
+        {user && canEditFile(user, file.assigned_to) &&
+          <Link className="primary-button detail-edit" to={`/files/${file.id}/edit`}><Icon name="edit"/>ویرایش فایل</Link>}
       </div>
       <dl className="detail-finance">
-        <Field label={sale ? 'قیمت کل' : 'ودیعه'}><bdi>{formatMoney(sale ? file.total_price : file.deposit_amount)}</bdi></Field>
-        <Field label={sale ? 'قیمت هر متر مربع' : 'اجاره ماهانه'}><bdi>{formatMoney(sale ? file.price_per_square_meter : file.monthly_rent)}</bdi></Field>
+        <Field label={sale ? 'قیمت کل' : 'ودیعه'}><bdi>{formatToman(sale ? file.total_price : file.deposit_amount)}</bdi></Field>
+        <Field label={sale ? 'قیمت هر متر مربع' : 'اجاره ماهانه'}><bdi>{formatToman(sale ? file.price_per_square_meter : file.monthly_rent)}</bdi></Field>
       </dl>
     </div>
     <div className="detail-columns">
@@ -100,7 +103,7 @@ function Details({ file }: { file: FileDetail }) {
           <h2><Icon name="folder"/>اطلاعات ثبت فایل</h2>
           <dl>
             <Field label="مشاور مسئول"><bdi>{file.assignee}</bdi></Field>
-            <Field label="منبع ثبت">{sources[file.source]}</Field>
+            <Field label="منبع ثبت">{sourceLabels[file.source]}</Field>
             <Field label="زمان ثبت"><time dateTime={file.created_at}>{dateTime.format(new Date(file.created_at))}</time></Field>
             <Field label="آخرین ویرایش"><time dateTime={file.updated_at}>{dateTime.format(new Date(file.updated_at))}</time></Field>
           </dl>
@@ -119,9 +122,14 @@ function failureMessage(status: number) {
 }
 
 function DetailRequest({ fileId }: { fileId: string }) {
-  const { store } = useAuth();
+  const { store, user } = useAuth();
+  const { state } = useLocation();
   const { visible, retry } = useFileRequest(fileId, fetchFileDetail);
   if (!visible) return <p className="panel files-message" role="status">در حال دریافت جزئیات فایل…</p>;
+  if (visible.kind === 'ready' && user?.role === 'consultant' && visible.data.assigned_to !== user.id)
+    return <Navigate replace to="/files" state="fileUnavailable"/>;
+  if (state === 'fileSaved' && visible.kind === 'error' && [403, 404].includes(visible.status))
+    return <Navigate replace to="/files" state="fileUnavailable"/>;
   if (visible.kind === 'ready') return <Details file={visible.data}/>;
   return <div className="panel files-message">
     <p role="alert">{failureMessage(visible.status)}</p>

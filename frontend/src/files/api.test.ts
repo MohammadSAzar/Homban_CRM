@@ -83,6 +83,7 @@ describe('canonical detail projection', () => {
     expect(JSON.stringify(detail)).not.toContain('PRIVATE-IMAGE');
   });
   it.each([{ id: '00000000-0000-4000-8000-000000000002' }, { id: 'invalid' }, { parking: 0 },
+    { city: null }, { region: 'invalid' }, { assigned_to: { ...wireFile().assigned_to, id: 'invalid' } },
     { unit_floor: -3 }, { storage_count: "over_3" }, { parking_count: 0 }, { storage_count: 2 },
     { source: 'other' }, { building_age: -2 }, { address: null }, { owner_phone: 0 },
     { valuable_reasons: [{}] }, { updated_at: 'invalid' }, { price_per_square_meter: null },

@@ -4,7 +4,8 @@ import { createBrowserRouter, RouterProvider, Link, NavLink, Navigate, Route, Ro
 import { availableActions, destinations, initialDestination, quickActions } from './navigation';
 import { AuthProvider, useAuth } from './auth/AuthProvider';
 import { AuthBoundary } from './auth/AuthBoundary';
-import { FilesPage } from './files/FilesPage';
+import { fileRoutes } from './files/FilesPage';
+import { ToastRegion } from './feedback/Toast';
 import { Icon } from './Icon';
 import './styles.css';
 import './files/files.css';
@@ -48,13 +49,15 @@ function Home() {
 function App() {
   const { user, store } = useAuth();
   const location = useLocation();
-  const title = /^\/files\/new\/?$/.test(location.pathname) ? 'افزودن فایل' : /^\/files\/[^/]+\/?$/.test(location.pathname) ? 'جزئیات فایل' :
+  const title = /^\/files\/[^/]+\/edit\/?$/.test(location.pathname) ? 'ویرایش فایل' :
+    /^\/files\/new\/?$/.test(location.pathname) ? 'افزودن فایل' : /^\/files\/[^/]+\/?$/.test(location.pathname) ? 'جزئیات فایل' :
     [...destinations, ...quickActions].find(item => item.path === location.pathname)?.label ?? 'همبان';
   const main = useRef<HTMLElement>(null);
   const menu = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     if (menu.current) menu.current.open = false;
     main.current?.focus();
+    main.current?.querySelector('.toast')?.scrollIntoView({ block: 'nearest' });
     document.title = `${title} | همبان`;
   }, [location.pathname, title]);
   return <><a className="skip" href="#content">رفتن به محتوای اصلی</a>
@@ -72,10 +75,10 @@ function App() {
         if (event.key === 'Escape') { event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus(); }
       }}><summary aria-label="افزودن"><Icon name="plus"/><span>افزودن</span></summary><div className="quick-menu"><p>ثبت سریع</p>{availableActions(user?.role).map(action =>
         <Link key={action.path} to={action.path}><Icon name={routeIcons[action.path]}/>{action.label}{action.path !== '/files/new' && <small>به‌زودی</small>}</Link>)}</div></details></header>
-      <main id="content" ref={main} tabIndex={-1}><Routes>
+      <main id="content" ref={main} tabIndex={-1}><ToastRegion/><Routes>
         <Route path="/" element={<Navigate replace to={initialDestination(window.matchMedia('(min-width: 64rem)').matches)}/>}/>
         <Route path="/home" element={<Home/>}/>
-        <Route path="/files/:fileId?" element={<FilesPage/>}/>
+        {fileRoutes}
         {destinations.filter(item => item.path !== '/home' && item.path !== '/files').map(item => <Route key={item.path} path={item.path} element={<Placeholder title={item.label}/>}/>)}
         <Route path="/add/file" element={<Navigate replace to="/files/new"/>}/>
         {quickActions.filter(item => item.path !== '/files/new').map(item => <Route key={item.path} path={item.path} element={<Placeholder title={item.label}/>}/>)}

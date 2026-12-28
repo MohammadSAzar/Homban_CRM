@@ -1,9 +1,11 @@
 import { displayNumber, normalizeNumber, ungroup } from './numbers';
 
-// Keep the fraction attached to the units group, including significant trailing zeros.
+// Trim only the display fraction. The editable decimal string remains untouched.
 export function formatToman(value: string | null) {
+  if (value === null) return 'نامشخص';
   if (!value || !/^(?:\d+|\d*\.\d{1,2})$/.test(value)) return '';
-  const [whole, fraction] = value.split('.');
+  const [whole, rawFraction = ''] = value.split('.');
+  const fraction = rawFraction.replace(/0+$/, '');
   const digits = whole.padStart(10, '0');
   const groups = [
     [digits.slice(0, -9), ' میلیارد'],
@@ -11,7 +13,7 @@ export function formatToman(value: string | null) {
     [digits.slice(-6, -3), ' هزار'],
     [digits.slice(-3) + (fraction ? '.' + fraction : ''), ''],
   ];
-  const parts = groups.filter(([amount]) => /[1-9.]/.test(amount))
+  const parts = groups.filter(([amount]) => /[1-9]/.test(amount))
     .map(([amount, suffix]) => displayNumber(amount.replace(/^0+(?=\d)/, ''), true) + suffix);
   return (parts.join(' و ') || '۰') + ' تومان';
 }

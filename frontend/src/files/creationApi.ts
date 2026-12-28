@@ -1,6 +1,7 @@
 import type { CurrentUser } from '../auth/api';
 import { isFileId } from '../navigation';
-import { FilesError, parseFileDetail, readFiles } from './api';
+import { FilesError, parseFileDetail, readFiles, type FileDetail } from './api';
+import { matchesPatch } from './editing';
 import { labels, type Choice, type Errors, type Field, type Options, type prepare } from './creation';
 
 type Json = Record<string, unknown>;
@@ -73,26 +74,42 @@ function fieldErrors(body: unknown): Errors {
   return Object.keys(errors).length ? errors : { form: 'اطلاعات فایل را بررسی کنید.' };
 }
 
-export type Outcome = { kind: 'created'; id: string } | { kind: 'invalid'; errors: Errors } |
+export type Outcome = { kind: 'saved'; id: string } | { kind: 'invalid'; errors: Errors } |
   { kind: 'denied' | 'expired' | 'uncertain' };
 
-export async function createFile(data: ReturnType<typeof prepare>['data'], csrf: string, controller: AbortController): Promise<Outcome> {
+type Payload = ReturnType<typeof prepare>['data'];
+
+export function createFile(data: Payload, csrf: string, controller: AbortController) {
+  return saveFile(data, csrf, controller);
+}
+
+export function updateFile(file: FileDetail, data: Payload, csrf: string, controller: AbortController) {
+  return saveFile(data, csrf, controller, file);
+}
+
+async function saveFile(data: Payload, csrf: string, controller: AbortController, file?: FileDetail): Promise<Outcome> {
+  const fileId = file && id(file.id);
   const timer = setTimeout(() => controller.abort(), 15000);
   try {
-    const response = await fetch('/api/v1/property-files/', {
-      method: 'POST', credentials: 'same-origin', mode: 'same-origin', cache: 'no-store', redirect: 'error',
+    const response = await fetch('/api/v1/property-files/' + (fileId ? fileId + '/' : ''), {
+      method: fileId ? 'PATCH' : 'POST', credentials: 'same-origin', mode: 'same-origin', cache: 'no-store', redirect: 'error',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRFToken': csrf },
       body: JSON.stringify(data), signal: controller.signal,
     });
     if (response.status === 401) return { kind: 'expired' };
-    if (response.status === 403) return { kind: 'denied' };
+    if (response.status === 403 || (fileId && response.status === 404)) return { kind: 'denied' };
     if (response.status === 400) return { kind: 'invalid', errors: fieldErrors(await response.json()) };
-    if (response.status !== 201) return { kind: 'uncertain' };
+    if (response.status !== (fileId ? 200 : 201)) return { kind: 'uncertain' };
     const body = object(await response.json());
-    const detail = parseFileDetail(body, id(body.id));
-    if (detail.transaction_type !== data.transaction_type || body.city !== data.city || body.region !== data.region ||
-        (data.assigned_to && object(body.assigned_to).id !== data.assigned_to)) return { kind: 'uncertain' };
-    return { kind: 'created', id: detail.id };
+    const detail = parseFileDetail(body, fileId ?? id(body.id));
+    if (controller.signal.aborted) return { kind: 'uncertain' };
+    if (file) {
+      if (detail.code !== file.code || detail.source !== file.source || !matchesPatch(detail, data))
+        return { kind: 'uncertain' };
+    } else if (detail.transaction_type !== data.transaction_type || detail.city !== data.city ||
+        detail.region !== data.region || (data.assigned_to && detail.assigned_to !== data.assigned_to))
+      return { kind: 'uncertain' };
+    return { kind: 'saved', id: detail.id };
   } catch {
     // The transaction may have committed even if the response was lost or incomplete.
     return { kind: 'uncertain' };

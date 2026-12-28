@@ -1,6 +1,7 @@
 import { isFileId } from '../navigation';
 
 export const transactionLabels = { sale: 'فروش', rent: 'اجاره' } as const;
+export const sourceLabels = { manual: 'دستی' } as const;
 export const statusLabels = { active: 'فعال', inactive: 'غیرفعال', sold: 'فروخته‌شده', rented: 'اجاره‌داده‌شده', archived: 'بایگانی‌شده' } as const;
 export type Transaction = keyof typeof transactionLabels;
 export type FileStatus = keyof typeof statusLabels;
@@ -73,13 +74,14 @@ export const NEVER_OCCUPIED = -1;
 export const OVER_THREE = 'over_3';
 type Quantity = number | typeof OVER_THREE | null;
 export interface FileDetail extends FileSummary {
+  city: string; region: string; assigned_to: string;
   price_per_square_meter: string | null;
   building_age: number | null; unit_floor: number | null;
   total_floors: number | null; units_per_floor: number | null;
   parking_count: Quantity; storage_count: Quantity; elevator_count: Quantity; balcony_count: Quantity;
   parking: boolean | null; storage: boolean | null; elevator: boolean | null; balcony: boolean | null;
   address: string; owner_name: string; owner_phone: string; visit_contact_phone: string;
-  description: string; valuable_reasons: string[]; source: 'manual';
+  description: string; valuable_reasons: string[]; source: keyof typeof sourceLabels;
   created_at: string; updated_at: string;
 }
 
@@ -111,9 +113,13 @@ export function parseFileDetail(value: unknown, id: string): FileDetail {
     : summary.total_price === null && unitPrice === null && summary.deposit_amount !== null && summary.monthly_rent !== null;
   if (summary.id !== id.toLowerCase() || !summary.code.trim() || !/[1-9]/.test(summary.area) ||
       !validAmounts || item.source !== 'manual' || !Array.isArray(item.valuable_reasons)) throw new FilesError(502);
-  // Only the canonical detail view consumes these private fields. Image references are excluded.
+  const city = text(item.city);
+  const region = text(item.region);
+  const assigned_to = text(record(item.assigned_to).id);
+  if (![city, region, assigned_to].every(isFileId)) throw new FilesError(502);
+  // Only the authorized detail and edit views consume private fields. Exclude images.
   return {
-    ...summary, price_per_square_meter: unitPrice,
+    ...summary, city, region, assigned_to, price_per_square_meter: unitPrice,
     building_age: item.building_age === NEVER_OCCUPIED ? NEVER_OCCUPIED : optionalInteger(item.building_age), unit_floor: item.unit_floor === -1 || item.unit_floor === -2 ? item.unit_floor : optionalInteger(item.unit_floor),
     parking_count: quantity(item.parking_count, item.parking), storage_count: quantity(item.storage_count, item.storage),
     elevator_count: quantity(item.elevator_count, item.elevator), balcony_count: quantity(item.balcony_count, item.balcony),

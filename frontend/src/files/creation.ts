@@ -34,11 +34,16 @@ export function emptyDraft(): Draft {
 }
 
 // Validate grouping before removing it. Never convert an amount or area to Number.
-function decimal(value: string, digits: number) {
+export function decimal(value: string, digits: number) {
   const input = ungroup(normalizeNumber(value.trim()));
   if (!input || !/^(?:\d+|\d*\.\d{1,2})$/.test(input)) return null;
   const plain = input.replace(/^\./, '0.').replace(/^0+(?=\d)/, '');
   return plain.split('.')[0].length <= digits ? plain : null;
+}
+
+export function floorPairError(unit: number | null, total: number | null) {
+  if (unit !== null && total !== null && unit > 0 && unit > total)
+    return 'طبقه واحد از تعداد طبقات بیشتر است.';
 }
 
 export function prepare(draft: Draft, options: Options, regions: Choice[]) {
@@ -76,9 +81,10 @@ export function prepare(draft: Draft, options: Options, regions: Choice[]) {
       errors[key] = 'عدد بزرگ‌تر از ' + persianDigits(String(limit)) + ' وارد کنید.';
     else data[key] = Number(value);
   }
-  if (typeof data.unit_floor === 'number' && typeof data.total_floors === 'number' &&
-      data.unit_floor > 0 && data.unit_floor > data.total_floors)
-    errors.unit_floor = 'طبقه واحد از تعداد طبقات بیشتر است.';
+  if (typeof data.unit_floor === 'number' && typeof data.total_floors === 'number') {
+    const error = floorPairError(data.unit_floor, data.total_floors);
+    if (error) errors.unit_floor = error;
+  }
   for (const key of keys(amounts)) {
     if (draft.transaction_type !== (key === 'total_price' ? 'sale' : 'rent')) continue;
     const value = decimal(draft[key], 18);

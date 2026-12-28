@@ -5,6 +5,7 @@ import { createMemoryRouter, Outlet, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AuthProvider } from '../auth/AuthProvider';
 import { AuthBoundary } from '../auth/AuthBoundary';
+import { ToastRegion } from '../feedback/Toast';
 import { AuthStore } from '../auth/store';
 import { deferred, fakeApi, testUser } from '../auth/testHelpers';
 import { FilesPage } from './FilesPage';
@@ -51,7 +52,7 @@ afterEach(async () => {
 
 async function render(path = '/files/new') {
   router = createMemoryRouter([{
-    element: <AuthProvider store={store}><AuthBoundary><Outlet/></AuthBoundary></AuthProvider>,
+    element: <AuthProvider store={store}><AuthBoundary><ToastRegion/><Outlet/></AuthBoundary></AuthProvider>,
     children: [{ path: '/files/:fileId?', element: <FilesPage/> }, { path: '/login', element: null }],
   }], { initialEntries: [path] });
   await act(async () => root.render(<RouterProvider router={router}/>));
@@ -140,6 +141,24 @@ it('rejects invalid edits and paste without replacing selected text', async () =
   expect(input('owner_phone').value).toBe('+۹۸ (۲۱) ۳۴-۵');
 });
 
+it('waits for submission before warning on empty required fields', async () => {
+  await render();
+  for (const name of ['area', 'bedrooms', 'city']) {
+    const element = input(name);
+    await act(async () => element.focus());
+    await act(async () => element.blur());
+    expect(element.getAttribute('aria-invalid')).toBe('false');
+    expect(host.querySelector('#error-' + name)).toBeNull();
+  }
+  await submit();
+  expect(document.activeElement).toBe(input('transaction_type'));
+  expect(input('area').getAttribute('aria-invalid')).toBe('true');
+  await set('area', '۹۰');
+  expect(input('area').getAttribute('aria-invalid')).toBe('false');
+  expect(input('city').getAttribute('aria-invalid')).toBe('true');
+  expect(host.querySelector('.toast')).toBeNull();
+});
+
 it('validates on blur and preserves unrelated server errors while correcting a field', async () => {
   await render();
   const area = input('area');
@@ -207,6 +226,23 @@ it('suggests exact sale billions without multiplying until the user chooses', as
   expect(post.mock.calls[0][0].total_price).toBe('4500000000');
 });
 
+it('keeps a typed zero fraction intact and hides it on refocus without changing the POST', async () => {
+  await render();
+  await fill();
+  const price = input('total_price');
+  await act(async () => price.focus());
+  price.select();
+  await paste(price, '15600000000.00');
+  expect(price.value).toBe('۱۵٬۶۰۰٬۰۰۰٬۰۰۰٫۰۰');
+  await act(async () => price.blur());
+  await act(async () => price.focus());
+  expect(price.value).toBe('۱۵٬۶۰۰٬۰۰۰٬۰۰۰');
+  expect(host.querySelector('.money-current')?.textContent).toBe('۱۵ میلیارد و ۶۰۰ میلیون تومان');
+  await click('.money-confirm');
+  await submit();
+  expect(post.mock.calls[0][0].total_price).toBe('15600000000.00');
+});
+
 it('confirms the current amount without submitting or replacing its exact decimal value', async () => {
   await render();
   await fill();
@@ -219,10 +255,10 @@ it('confirms the current amount without submitting or replacing its exact decima
   await set('total_price', '25000000.50');
   const primary = box.querySelector('button')!;
   expect(primary.textContent).toContain('تأیید مبلغ فعلی');
-  expect(primary.textContent).toContain('۲۵ میلیون و ۰٫۵۰ تومان');
+  expect(primary.textContent).toContain('۲۵ میلیون و ۰٫۵ تومان');
   await act(async () => primary.click());
   expect(post).not.toHaveBeenCalled();
-  expect(price.value).toBe('۲۵ میلیون و ۰٫۵۰ تومان');
+  expect(price.value).toBe('۲۵ میلیون و ۰٫۵ تومان');
   expect(box.querySelector('button')).toBeNull();
   await act(async () => price.focus());
   expect(price.value).toBe('۲۵٬۰۰۰٬۰۰۰٫۵۰');
@@ -300,11 +336,27 @@ it('preserves the form on validation errors and sends one request during a doubl
   expect(post.mock.calls[0][0]).toMatchObject({ area: '90.25', bedrooms: 0, total_price: '0', city, region });
   expect(post.mock.calls[0][0]).not.toHaveProperty('assigned_to');
   await act(async () => pending.resolve(response({ area: ['مساحت را بررسی کنید.'] }, 400)));
+  expect(host.querySelector('.toast')).toBeNull();
   expect(host.textContent).toContain('مساحت را بررسی کنید.');
   expect(input('area').value).toBe('۹۰٫۲۵');
   await submit();
   expect(router.state.location.pathname).toBe('/files/' + wireFile().id);
   expect(host.querySelector('.file-detail')).not.toBeNull();
+  expect(host.querySelectorAll('.toast-success')).toHaveLength(1);
+  expect(host.querySelector('.toast-success')?.textContent).toContain('فایل با موفقیت ثبت شد');
+  await click('.detail-back');
+  expect(host.querySelectorAll('.toast-success')).toHaveLength(1);
+  await click('[aria-label="بستن پیام"]');
+  expect(host.querySelector('.toast')).toBeNull();
+});
+it('does not announce success for an incomplete creation response', async () => {
+  post.mockResolvedValueOnce(response({ id: created.id }, 201));
+  await render();
+  await fill();
+  await submit();
+  expect(host.querySelector('.toast')).toBeNull();
+  expect(host.textContent).toContain('دوباره ارسال نکنید');
+  expect(post).toHaveBeenCalledTimes(1);
 });
 it('locks ambiguous outcomes and does not replay a failed request', async () => {
   post.mockRejectedValueOnce(new Error('offline'));
@@ -313,6 +365,7 @@ it('locks ambiguous outcomes and does not replay a failed request', async () => 
   await submit();
   expect(host.textContent).toContain('دوباره ارسال نکنید');
   expect(host.querySelector('form')).toBeNull();
+  expect(host.querySelector('.toast')).toBeNull();
   expect(post).toHaveBeenCalledTimes(1);
 });
 it('submits only rental amounts and keeps the selected region through a recoverable error', async () => {

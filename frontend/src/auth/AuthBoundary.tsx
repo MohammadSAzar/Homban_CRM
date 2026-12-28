@@ -4,10 +4,12 @@ import { destinations, isFileId, quickActions } from '../navigation';
 import { useAuth } from './AuthProvider';
 import { Login } from './Login';
 import { sessionScope } from './store';
+import { ToastProvider } from '../feedback/Toast';
 
 export function safeReturnPath(value: unknown): string {
   if (value === '/add/file') return '/files/new';
-  if (typeof value === 'string' && value.startsWith('/files/') && isFileId(value.slice(7))) return value;
+  if (typeof value === 'string' && value.startsWith('/files/') &&
+      isFileId(value.endsWith('/edit') ? value.slice(7, -5) : value.slice(7))) return value;
   return typeof value === 'string' && [...destinations, ...quickActions].some(item => item.path === value) ? value : '/';
 }
 
@@ -40,6 +42,8 @@ export function AuthBoundary({ children }: { children: ReactNode }) {
   const pending = status === 'revalidating';
   return <>
     {pending && <p role="status">در حال بررسی نشست شما…</p>}
-    <div key={sessionScope(user)} hidden={pending}>{children}</div>
+    <div key={sessionScope(user)} hidden={pending}>
+      <ToastProvider suspended={pending}>{children}</ToastProvider>
+    </div>
   </>;
 }

@@ -3,7 +3,7 @@ import type { AuthApi, CurrentUser } from './api';
 
 // Isolated test data only. Production imports never reference this module.
 export const testUser: CurrentUser = {
-  id: 'test-user', username: 'test-advisor', first_name: 'کاربر', last_name: 'آزمایشی',
+  id: '00000000-0000-4000-8000-000000000003', username: 'test-advisor', first_name: 'کاربر', last_name: 'آزمایشی',
   role: 'consultant', role_display: 'مشاور', workspace_id: 'test-workspace',
   workspace_name: 'مجموعه آزمایشی', workspace_mode: 'personal',
 };

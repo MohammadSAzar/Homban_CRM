@@ -1,8 +1,9 @@
 import { useState, type Dispatch, type SetStateAction } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, Route, useLocation, useMatch, useParams } from 'react-router-dom';
 import { FileDetailPage } from './FileDetailPage';
-import { FileCreatePage } from './FileCreatePage';
-import { canCreateFile } from '../navigation';
+import { PropertyFileForm } from './PropertyFileForm';
+import { FileEditPage } from './FileEditPage';
+import { canCreateFile, isFileId, isPropertyActor } from '../navigation';
 import { useFileRequest } from './useFileRequest';
 import { Icon } from '../Icon';
 import { useAuth } from '../auth/AuthProvider';
@@ -89,16 +90,28 @@ function errorMessage(status: number) {
 }
 export function FilesPage() {
   const { fileId } = useParams();
+  const edit = useMatch('/files/:fileId/edit');
   const { status, user } = useAuth();
   const [query, setQuery] = useState<FileQuery>({ ...initialQuery });
-  if (fileId === 'new' && user) return canCreateFile(user.role) ? <FileCreatePage user={user}/> :
+  if (edit && user) return fileId && isFileId(fileId) && isPropertyActor(user.role)
+    ? <FileEditPage key={fileId} fileId={fileId} user={user}/>
+    : <div className="panel files-message"><p role="alert">ویرایش این فایل در دسترس نیست.</p>
+        <Link className="secondary-button" to="/files" replace>بازگشت به فایل‌ها</Link></div>;
+  if (fileId === 'new' && user) return canCreateFile(user.role) ? <PropertyFileForm user={user}/> :
     <p className="panel files-message" role="alert">اجازه ثبت فایل ندارید.</p>;
   if (status !== 'authenticated' || !user) return null;
   return fileId === undefined ? <FileList query={query} setQuery={setQuery}/> :
     <FileDetailPage key={fileId} fileId={fileId}/>;
 }
 
+// Both routes render the same parent at the same depth so only its query survives navigation.
+export const fileRoutes = <>
+  <Route path="/files/:fileId?" element={<FilesPage/>}/>
+  <Route path="/files/:fileId/edit" element={<FilesPage/>}/>
+</>;
+
 function FileList({ query, setQuery }: { query: FileQuery; setQuery: Dispatch<SetStateAction<FileQuery>> }) {
+  const { state } = useLocation();
   const { store, user } = useAuth();
   const { visible, retry } = useFileRequest(query, fetchFiles);
   const filtered = Boolean(query.transaction_type || query.status || query.is_valuable);
@@ -107,6 +120,7 @@ function FileList({ query, setQuery }: { query: FileQuery; setQuery: Dispatch<Se
   }
   return <section className="files-page" aria-labelledby="files-heading">
     <h1 id="files-heading" className="visually-hidden">فایل‌ها</h1>
+    {state === 'fileUnavailable' && <p role="alert">این فایل دیگر در دسترس نیست.</p>}
     <div className="files-summary">
       <p role="status"><Icon name="folder"/>{!visible ? 'در حال دریافت فایل‌ها…' :
         visible.kind === 'ready' ? `${persianDigits(String(visible.data.count))} فایل مطابق فیلترها` : 'فایل‌ها'}</p>
